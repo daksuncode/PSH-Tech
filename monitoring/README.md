@@ -67,7 +67,7 @@ curl "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/analytics_eng
   memperhitungkannya (`SUM(_sample_interval)`, `quantileExactWeighted(...)(…, _sample_interval)`).
 - Biaya di dashboard adalah **estimasi** dari harga daftar per model (`worker/src/claude.ts`).
   Tagihan resmi ada di Anthropic Console.
-- Untuk request streaming (chat, explain), status HTTP tercatat 200 karena stream sudah
+- Untuk request streaming (chat, explain, outlook), status HTTP tercatat 200 karena stream sudah
   dimulai; kegagalan setelahnya terlihat di kolom **outcome**.
 - Ide alert di Grafana: error rate AI > 5% selama 10 menit, atau estimasi biaya per hari
   melewati batas anggaranmu.

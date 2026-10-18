@@ -4,12 +4,24 @@ Peta **Peak Sun Hours (PSH)** Indonesia untuk perencanaan PLTS atap / PLTS surya
 
 - **Data radiasi** (dua sumber, bisa dibandingkan di aplikasi). PSH = kWh/m²/hari ÷ 1 kW/m²,
   jadi angka radiasi harian langsung sama dengan jam PSH.
-  - [NASA POWER](https://power.larc.nasa.gov), `ALLSKY_SFC_SW_DWN`, rata-rata jangka panjang,
-    grid 1° (±110 km).
+  - [NASA POWER](https://power.larc.nasa.gov), `ALLSKY_SFC_SW_DWN`, rata-rata jangka panjang
+    (saat ini 2001–2025), grid 1° (±110 km).
   - [Global Solar Atlas 2.0](https://globalsolaratlas.info) (World Bank/ESMAP, data © 2019 Solargis,
-    CC BY 4.0): GHI rata-rata harian ±280 m dan PVOUT (kWh/kWp/hari) ±1 km. GSA hanya
+    CC BY 4.0): GHI rata-rata harian ±280 m dan PVOUT (kWh/kWp/hari) ±1 km, rata-rata 1999–2018
+    (Sumatra dan sekitarnya) atau 2007–2018 (pulau lain); paket Indonesia belum diperbarui sejak Oktober 2019. GSA hanya
     menerbitkan nilai bulanan untuk PVOUT, jadi PSH bulanan GSA **diestimasi** sebagai
     GHI tahunan × (PVOUT bulan itu ÷ PVOUT tahunan).
+- **Kondisi terkini & prakiraan:** [Open-Meteo](https://open-meteo.com) (CC BY 4.0), diambil langsung dari browser.
+  Radiasi satelit Himawari-9 (JMA/JAXA) ±5 km dari
+  [Satellite Radiation API](https://open-meteo.com/en/docs/satellite-radiation-api), dan prakiraan radiasi panel
+  miring, suhu, serta angin dari [Forecast API](https://open-meteo.com/en/docs).
+  API gratisnya hanya untuk pemakaian non-komersial (<10.000 panggilan/hari).
+- **Tren 12 bulan:** juga dari browser. 12 bulan terakhir dari NASA POWER **harian** (tertinggal ±1 minggu),
+  sebagai selisih terhadap rata-rata NASA sendiri. 12 bulan ke depan dari model musiman **ECMWF SEAS5** lewat
+  [Seasonal Forecast API](https://open-meteo.com/en/docs/seasonal-forecast-api) Open-Meteo: anomali bulanan
+  terhadap iklim model itu sendiri, ±6 bulan ke depan. Setelah itu dipakai rata-rata jangka panjang, karena
+  tidak ada model yang bisa memprakirakan radiasi lebih jauh. Selisih persen itu diterapkan ke rata-rata
+  NASA atau GSA wilayahnya.
 - **Batas wilayah:** batas administrasi BPS (34 provinsi, 522 kabupaten/kota, 7.069 kecamatan)
   dari [OCHA HDX COD-AB](https://data.humdata.org/dataset/cod-ab-idn), diambil lewat salinan
   [geoBoundaries](https://www.geoboundaries.org) "gbHumanitarian". Lisensi CC BY 3.0 IGO.
@@ -27,12 +39,23 @@ Peta **Peak Sun Hours (PSH)** Indonesia untuk perencanaan PLTS atap / PLTS surya
 
 - Peta PSH per **kabupaten/kota** atau per **kecamatan** (hanya daratan), bisa pilih rata-rata tahunan atau per bulan
 - Dropdown **Sumber data**: NASA POWER, Global Solar Atlas, atau **Selisih (GSA − NASA)** dengan skala warna divergen
-- Klik wilayah → nama, induk wilayah, nilai NASA/GSA/selisih, dan grafik 12 bulan kedua sumber berdampingan
+- Klik wilayah → nama, induk wilayah, lalu tab **Ringkasan** (nilai NASA/GSA/selisih, grafik 12 bulan),
+  **Tren**, **Penjelasan**, dan **Kalkulator**
+- Tab **Tren** di titik yang diklik:
+  - PSH 7 hari terakhir dari satelit Himawari-9, dikalibrasi ke NASA POWER lewat hari-hari yang datanya ada
+    di keduanya (satelit ini membaca ±8% lebih tinggi dari NASA di titik yang dicek)
+  - 12 bulan terakhir (pengamatan) dan 12 bulan ke depan (prakiraan musiman, lalu rata-rata jangka panjang),
+    dengan produksi 1 kWp
+  - **Analisa AI** atas tren itu (kalau backend aktif)
+- **Prakiraan 3 hari** di tab Kalkulator: produksi PLTS dari prakiraan cuaca (radiasi panel miring, suhu udara,
+  angin) dengan koreksi suhu panel per jam (model Faiman, −0,4%/°C), plus PR efektif hasilnya
 - Kalkulator PLTS: produksi = PSH × kWp × performance ratio, plus estimasi kWp untuk kebutuhan kWh/bulan,
   dan pembanding produksi tahunan dari PVOUT GSA
 - **Fitur AI** (muncul otomatis kalau backend punya API key):
   - **Asisten konsultasi PLTS**: chat bebas; AI mengambil data PSH wilayah dan menghitung kWp, produksi,
     biaya, serta balik modal lewat kalkulator di kode (bukan tebakan model)
+  - **Analisa AI** di tab Tren: 12 bulan terakhir, arah 12 bulan ke depan, dan artinya bagi produksi PLTS.
+    Angkanya dihitung di kode dari data di atas; AI hanya membaca dan menjelaskan
   - **Jelaskan dengan AI** di panel wilayah: arti angka, beda NASA vs GSA, pola musiman
   - **Isi dari foto tagihan PLN**: AI membaca pemakaian kWh dari foto lalu mengisi kalkulator
 

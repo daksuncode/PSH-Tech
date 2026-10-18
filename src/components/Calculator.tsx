@@ -2,7 +2,8 @@ import { useRef, useState, type ChangeEvent } from "react";
 import type { BillReading } from "../../shared/protocol";
 import { PLN_TARIFF_R1 } from "../../shared/tariff";
 import { readBillPhoto } from "../lib/ai";
-import { DAYS_IN_MONTH, type Climatology } from "../lib/psh";
+import { DAYS_IN_MONTH, type Climatology, type LatLon } from "../lib/psh";
+import ProductionForecast from "./ProductionForecast";
 
 const fmt = (v: number, digits = 0) =>
   v.toLocaleString("id-ID", { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -14,6 +15,8 @@ type Props = {
   pvout?: number[] | null;
   /** Show the "read my PLN bill" upload (needs the AI backend). */
   billReader?: boolean;
+  /** Clicked point for the 3-day forecast. */
+  point?: LatLon | null;
 };
 
 /** Monthly kWh from a reading: the kWh figure, else the bill amount at the R-1 tariff. */
@@ -82,7 +85,7 @@ function BillUpload({ onKwh }: { onKwh: (kwh: number) => void }) {
  * GSA's PVOUT already includes its own loss model, so it is shown as an
  * independent cross-check that ignores the PR field.
  */
-export default function Calculator({ data, sourceLabel, pvout, billReader }: Props) {
+export default function Calculator({ data, sourceLabel, pvout, billReader, point }: Props) {
   const [kwp, setKwp] = useState(3);
   const [pr, setPr] = useState(0.8);
   const [target, setTarget] = useState(300);
@@ -94,42 +97,48 @@ export default function Calculator({ data, sourceLabel, pvout, billReader }: Pro
   const pvoutYearly = pvout && pvout.slice(1).reduce((sum, v, i) => sum + v * DAYS_IN_MONTH[i], 0) * kwp;
 
   return (
-    <section className="calc">
-      <h3>Kalkulator PLTS</h3>
-      <p className="hint muted">Berdasarkan PSH {sourceLabel}.</p>
-      <div className="fields">
+    <>
+      <section>
+        <h3>Perkiraan produksi</h3>
+        <p className="hint muted">Berdasarkan PSH {sourceLabel}.</p>
+        <div className="fields">
+          <label>
+            Kapasitas (kWp)
+            <input type="number" min={0.1} step={0.1} value={kwp}
+              onChange={(e) => setKwp(Number(e.target.value) || 0)} />
+          </label>
+          <label>
+            Performance ratio
+            <input type="number" min={0.5} max={1} step={0.01} value={pr}
+              onChange={(e) => setPr(Number(e.target.value) || 0)} />
+          </label>
+        </div>
+        <dl className="stats">
+          <div><dt>Per hari</dt><dd>{fmt(daily, 1)} kWh</dd></div>
+          <div><dt>Per tahun</dt><dd>{fmt(yearly)} kWh</dd></div>
+          <div><dt>Bulan terendah</dt><dd>{fmt(worst)} kWh</dd></div>
+        </dl>
+        {pvoutYearly != null && (
+          <p className="hint">
+            Pembanding dari PVOUT Global Solar Atlas (model rugi-rugi GSA, tanpa PR di atas):{" "}
+            <strong>{fmt(pvoutYearly)} kWh/tahun</strong>.
+          </p>
+        )}
+      </section>
+      {point && <ProductionForecast point={point} kwp={kwp} />}
+      <section>
+        <h3>Ukuran sistem</h3>
+        {billReader && <BillUpload onKwh={setTarget} />}
         <label>
-          Kapasitas (kWp)
-          <input type="number" min={0.1} step={0.1} value={kwp}
-            onChange={(e) => setKwp(Number(e.target.value) || 0)} />
+          Kebutuhan listrik (kWh/bulan)
+          <input type="number" min={0} step={10} value={target}
+            onChange={(e) => setTarget(Number(e.target.value) || 0)} />
         </label>
-        <label>
-          Performance ratio
-          <input type="number" min={0.5} max={1} step={0.01} value={pr}
-            onChange={(e) => setPr(Number(e.target.value) || 0)} />
-        </label>
-      </div>
-      <dl className="stats">
-        <div><dt>Per hari</dt><dd>{fmt(daily, 1)} kWh</dd></div>
-        <div><dt>Per tahun</dt><dd>{fmt(yearly)} kWh</dd></div>
-        <div><dt>Bulan terendah</dt><dd>{fmt(worst)} kWh</dd></div>
-      </dl>
-      {pvoutYearly != null && (
-        <p className="hint">
-          Pembanding dari PVOUT Global Solar Atlas (model rugi-rugi GSA, tanpa PR di atas):{" "}
-          <strong>{fmt(pvoutYearly)} kWh/tahun</strong>.
+        <p className="result">
+          Butuh sekitar <strong>{fmt(neededKwp, 2)} kWp</strong> panel untuk menutup{" "}
+          {fmt(target)} kWh/bulan.
         </p>
-      )}
-      {billReader && <BillUpload onKwh={setTarget} />}
-      <label className="inverse">
-        Kebutuhan listrik (kWh/bulan)
-        <input type="number" min={0} step={10} value={target}
-          onChange={(e) => setTarget(Number(e.target.value) || 0)} />
-      </label>
-      <p className="hint">
-        Butuh sekitar <strong>{fmt(neededKwp, 2)} kWp</strong> panel untuk menutup{" "}
-        {fmt(target)} kWh/bulan.
-      </p>
-    </section>
+      </section>
+    </>
   );
 }

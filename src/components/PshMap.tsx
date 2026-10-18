@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import {
   NO_DATA_COLOR, formatSigned, rampFor, regionName, regionValue,
-  type Period, type RegionProps, type Regions, type Source,
+  type LatLon, type Period, type RegionProps, type Regions, type Source,
 } from "../lib/psh";
 
 // Free, keyless vector basemap built on OpenStreetMap data.
@@ -15,7 +15,8 @@ type Props = {
   source: Source;
   period: Period;
   selectedId: number | null;
-  onSelect: (region: RegionProps) => void;
+  /** `at` is the clicked point, which lies inside the region. */
+  onSelect: (region: RegionProps, at: LatLon) => void;
 };
 
 type Expr = maplibregl.ExpressionSpecification;
@@ -99,7 +100,7 @@ export default function PshMap({ regions, source, period, selectedId, onSelect }
     });
     map.on("click", "regions-fill", (e) => {
       const f = e.features?.[0];
-      if (f) onSelectRef.current(f.properties as RegionProps);
+      if (f) onSelectRef.current(f.properties as RegionProps, { lat: e.lngLat.lat, lon: e.lngLat.lng });
     });
 
     mapRef.current = map;
