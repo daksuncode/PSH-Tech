@@ -33,6 +33,20 @@ export const ExplainRequestSchema = z.object({
   period: z.number().int().min(0).max(12),
 });
 
+export const OutlookRequestSchema = z.object({
+  region: RegionRefSchema,
+  source: z.enum(["nasa", "gsa"]),
+  months: z
+    .array(
+      z.object({
+        month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+        kind: z.enum(["observed", "forecast", "normal"]),
+        anomaly: z.number().min(-0.6).max(0.6),
+      }),
+    )
+    .length(24),
+});
+
 export const BillRequestSchema = z.object({
   image: z.string().min(100, "Gambar tidak valid.").max(LIMITS.maxImageBase64Chars, "Gambar terlalu besar (maks. ±5 MB)."),
   mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]),
