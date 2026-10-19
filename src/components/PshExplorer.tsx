@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useAiAvailable } from "../lib/ai";
 import Calculator from "./Calculator";
 import ExplainCard from "./ExplainCard";
@@ -28,12 +28,19 @@ type Tab = (typeof TABS)[number]["id"];
 const fmt = (v: number, digits = 2) =>
   v.toLocaleString("id-ID", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
+/** A 3×2 grid of PV cells. */
+const PanelIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M2 3h12l1 8H1z M5.5 3l-.5 8 M10.5 3l.5 8 M1.5 7h13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    <path d="M8 11v3M5 14h6" stroke="currentColor" strokeWidth="1.3" />
+  </svg>
+);
+
 export default function PshExplorer() {
   // Both levels load once and stay cached; kecamatan only once a kabupaten is picked.
   const [data, setData] = useState<Partial<Record<Level, Regions>>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const inFlight = useRef(new Set<Level>());
-  const [mapLevel, setMapLevel] = useState<Level>("kabupaten");
   const [period, setPeriod] = useState<Period>(0);
   const [source, setSource] = useState<Source>("nasa");
   const [chatOpen, setChatOpen] = useState(false);
@@ -44,6 +51,10 @@ export default function PshExplorer() {
   const [focus, setFocus] = useState<{ bounds: Bounds; key: string } | null>(null);
   const [system, setSystem] = useState<SystemType>("rumah");
   const [showColors, setShowColors] = useState(true);
+  const [satellite, setSatellite] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
+  // Kecamatan list: open for a new kabupaten, folds away once one is picked.
+  const [kecListOpen, setKecListOpen] = useState(true);
   // Roof (or plot) drawn on the map as lon/lat corners; drawing = clicks add corners.
   const [drawing, setDrawing] = useState(false);
   const [roof, setRoof] = useState<[number, number][] | null>(null);
@@ -78,40 +89,53 @@ export default function PshExplorer() {
   }
   useEffect(() => ensure("kabupaten"), []);
 
-  const regions = data[mapLevel] ?? null;
+  // The map always shows kabupaten; a picked kecamatan is drawn on it as an outline only.
+  const regions = data.kabupaten ?? null;
+  const kecFeature = kec ? data.kecamatan?.features.find((x) => x.properties.id === kec.region.id) ?? null : null;
   const selected = kec?.region ?? kab?.region ?? null;
   const point = kec?.point ?? kab?.point ?? null;
   const level: Level = kec ? "kecamatan" : "kabupaten";
-  const kecamatan = kab && data.kecamatan?.features
-    .filter((f) => f.properties.kb === kab.region.n && f.properties.pr === kab.region.pr)
-    .sort((a, b) => a.properties.n.localeCompare(b.properties.n, "id"));
+  const kecamatan = useMemo(
+    () => kab && data.kecamatan?.features
+      .filter((f) => f.properties.kb === kab.region.n && f.properties.pr === kab.region.pr)
+      .sort((a, b) => a.properties.n.localeCompare(b.properties.n, "id")),
+    [kab, data.kecamatan],
+  );
+  // The same kecamatan, drawn on the map as thin lines.
+  const subdivisions = useMemo<Regions | null>(
+    () => (kecamatan ? { type: "FeatureCollection", features: kecamatan } : null),
+    [kecamatan],
+  );
 
   function chooseKec(f: Regions["features"][number], at?: LatLon) {
     const bounds = regionBounds(f.geometry);
     // ponytail: a list pick has no click, so the bbox centre stands in; it can fall outside very concave kecamatan.
     const centre = { lat: (bounds[0][1] + bounds[1][1]) / 2, lon: (bounds[0][0] + bounds[1][0]) / 2 };
     setKec({ region: f.properties, point: at ?? centre });
-    setMapLevel("kecamatan");
+    setKecListOpen(false);
     setFocus({ bounds, key: `kec:${f.properties.id}` });
   }
 
   function onMapSelect(region: RegionProps, at: LatLon) {
-    if (mapLevel === "kabupaten") {
-      setKab({ region, point: at });
-      setKec(null);
-      ensure("kecamatan");
-      return;
-    }
-    // On the kecamatan map a click can land in another kabupaten; follow it.
-    const parent = data.kabupaten?.features.find((f) => f.properties.n === region.kb && f.properties.pr === region.pr);
-    if (parent && parent.properties.id !== kab?.region.id) setKab({ region: parent.properties, point: at });
-    const f = data.kecamatan?.features.find((x) => x.properties.id === region.id);
-    if (f) chooseKec(f, at);
+    setKab({ region, point: at });
+    setKec(null);
+    setKecListOpen(true);
+    ensure("kecamatan");
+    // Fly in so its kecamatan lines are big enough to see and click.
+    const f = data.kabupaten?.features.find((x) => x.properties.id === region.id);
+    if (f) setFocus({ bounds: regionBounds(f.geometry), key: `kab:${region.id}:${Date.now()}` });
+  }
+
+  /** Fly back to the selected region (kecamatan first). */
+  function refocus() {
+    const f = kecFeature ?? data.kabupaten?.features.find((x) => x.properties.id === kab?.region.id);
+    // Unique key: the same region again must still fly.
+    if (f) setFocus({ bounds: regionBounds(f.geometry), key: `focus:${f.properties.id}:${Date.now()}` });
   }
 
   function backToKab() {
     setKec(null);
-    setMapLevel("kabupaten");
+    setKecListOpen(true);
     const f = kab && data.kabupaten?.features.find((x) => x.properties.id === kab.region.id);
     if (f) setFocus({ bounds: regionBounds(f.geometry), key: `kab:${f.properties.id}` });
   }
@@ -159,17 +183,33 @@ export default function PshExplorer() {
   }
 
   return (
-    <div className="layout">
+    <div className={panelOpen ? "layout" : "layout panel-closed"}>
       <div className="map-wrap">
+        <button type="button" className="map-ctrl map-burger" onClick={() => setPanelOpen(!panelOpen)}
+          aria-expanded={panelOpen} aria-controls="side-panel" title={panelOpen ? "Tutup panel" : "Buka panel"}>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+        </button>
         <Suspense fallback={<div className="map map-loading">Memuat peta…</div>}>
           <PshMap
             regions={regions}
             source={source}
             period={period}
-            selectedId={selected?.id ?? null}
-            onSelect={onMapSelect}
+            // One outline at a time: the kecamatan once picked, else its kabupaten.
+            selectedId={kec ? null : kab?.region.id ?? null}
+            highlight={kecFeature}
+            subdivisions={subdivisions}
+            onSelectKec={(id, at) => {
+              const f = kecamatan?.find((x) => x.properties.id === id);
+              if (f) chooseKec(f, at);
+            }}
+            onSelect={onMapSelect}            // Matches --panel-space in index.css; on phones the panel is a bottom sheet instead.
+            // ponytail: no bottom padding for the phone sheet; add it if regions hide under it.
+            padRight={panelOpen && !matchMedia("(max-width: 760px)").matches ? 424 : 0}
             focus={focus}
             showColors={showColors}
+            satellite={satellite}
             drawing={drawing}
             drawCenter={point}
             drawZoom={SYSTEMS[system].areaLabel === "lahan" ? 16 : 18}
@@ -181,14 +221,51 @@ export default function PshExplorer() {
             onCancelDraw={() => setDrawing(false)}
           />
         </Suspense>
-        {!regions && !loadError && <div className="map-status">Memuat peta {LEVEL_LABEL[mapLevel].toLowerCase()}…</div>}
-        {drawing && (
-          <div className="map-status">Klik sudut-sudut {SYSTEMS[system].areaLabel}; klik titik pertama atau klik dua kali untuk selesai · Esc batal</div>
+        {!regions && !loadError && <div className="map-status">Memuat peta {LEVEL_LABEL.kabupaten.toLowerCase()}…</div>}
+        {selected && (
+          <button type="button" className="map-ctrl map-focus" onClick={refocus}
+            title={`Fokus ke ${regionName(selected)}`} aria-label={`Fokus ke ${regionName(selected)}`}>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <circle cx="9" cy="9" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <circle cx="9" cy="9" r="1.6" fill="currentColor" />
+              <path d="M9 1v3M9 14v3M1 9h3M14 9h3" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+          </button>
+        )}
+        {regions && (
+          <div className="map-hud" role="group" aria-label={`Gambar ${SYSTEMS[system].areaLabel}`}>
+            {drawing ? (
+              <>
+                <span>Klik sudut-sudut {SYSTEMS[system].areaLabel}; klik titik pertama atau klik dua kali untuk selesai</span>
+                <button type="button" onClick={() => setDrawing(false)}>Batal (Esc)</button>
+              </>
+            ) : roof ? (
+              <>
+                <PanelIcon />
+                {/* Panel count depends on the roof type picked in the calculator, so it lives there. */}
+                <span>
+                  {SYSTEMS[system].areaLabel[0].toUpperCase() + SYSTEMS[system].areaLabel.slice(1)}{" "}
+                  <strong>±{Math.round(ringAreaM2(roof)).toLocaleString("id-ID")} m²</strong>
+                </span>
+                <button type="button" onClick={() => setDrawing(true)}>Gambar ulang</button>
+                <button type="button" onClick={() => setRoof(null)}>Hapus</button>
+              </>
+            ) : (
+              <button type="button" className="map-hud-main" disabled={!point} onClick={() => setDrawing(true)}
+                title={point ? undefined : "Klik wilayah di peta dulu"}>
+                <PanelIcon /> Gambar {SYSTEMS[system].areaLabel}
+              </button>
+            )}
+          </div>
         )}
         <div className="legend" role="group" aria-label="Data peta dan legenda">
           <label className="legend-toggle">
             <span>Warna peta</span>
             <input type="checkbox" role="switch" checked={showColors} onChange={(e) => setShowColors(e.target.checked)} />
+          </label>
+          <label className="legend-toggle">
+            <span>Citra satelit</span>
+            <input type="checkbox" role="switch" checked={satellite} onChange={(e) => setSatellite(e.target.checked)} />
           </label>
           <div className="legend-controls">
             <label>
@@ -236,7 +313,8 @@ export default function PshExplorer() {
         </div>
       </div>
 
-      <aside className="panel">
+      {/* Closed = hidden by CSS, not unmounted, so tabs and calculator inputs survive. */}
+      <aside className="panel" id="side-panel">
         {chatOpen && (
           <Suspense fallback={<div className="ai-chat" />}>
             <AiChat
@@ -312,7 +390,7 @@ export default function PshExplorer() {
             </section>
 
             {kab && (
-              <details className="accordion kec-list" open>
+              <details className="accordion kec-list" open={kecListOpen} onToggle={(e) => setKecListOpen(e.currentTarget.open)}>
                 <summary>
                   Pilih kecamatan di {regionName(kab.region)}
                   {kecamatan && ` (${kecamatan.length})`}
@@ -499,16 +577,13 @@ export default function PshExplorer() {
                 billReader={aiAvailable}
                 point={point}
                 roofArea={roof && ringAreaM2(roof)}
-                drawing={drawing}
-                onDraw={() => setDrawing(true)}
-                onCancelDraw={() => setDrawing(false)}
-                onClearRoof={() => setRoof(null)}
               />
             </div>
           </>
         )}
 
-        <footer className="muted small">
+        {/* On screen these credits sit in the map's (i) attribution; the PDF report has no map, so it prints them here. */}
+        <footer className="print-only muted small">
           Data: <a href="https://power.larc.nasa.gov" target="_blank" rel="noreferrer">NASA POWER</a>
           {" · "}
           <a href="https://globalsolaratlas.info" target="_blank" rel="noreferrer">Global Solar Atlas 2.0</a>

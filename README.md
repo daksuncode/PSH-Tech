@@ -38,7 +38,8 @@ Peta **Peak Sun Hours (PSH)** Indonesia untuk perencanaan PLTS atap / PLTS surya
 ## Fitur
 
 - Peta PSH per **kabupaten/kota** (hanya daratan). Klik kabupaten/kota → daftar kecamatannya di panel kanan
-  (dengan nilai PSH masing-masing) → pilih kecamatan, dan peta pindah ke tingkat kecamatan lalu zoom ke kecamatan itu
+  (dengan nilai PSH masing-masing) → pilih kecamatan, dan peta zoom ke kecamatan itu dengan garis batasnya.
+  Peta tetap berwarna per kabupaten/kota; hanya kecamatan yang dipilih yang digambar
 - Kartu mengambang di kiri bawah peta: **Sumber data** (NASA POWER, Global Solar Atlas, atau
   **Selisih (GSA − NASA)** dengan skala warna divergen), **Periode** (rata-rata tahunan atau per bulan), skala warna,
   dan sakelar **Warna peta** (mati = hanya garis batas). Warna memudar saat zoom dekat supaya jalan dan bangunan terlihat

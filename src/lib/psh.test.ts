@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calibrateRecent, forecastDays, monthKey, panelOrientation, recentDays, trendMonths, ringAreaM2 } from "./psh";
+import { calibrateRecent, forecastDays, monthKey, panelOrientation, recentDays, trendMonths, distanceM, ringAreaM2 } from "./psh";
 
 describe("recentDays", () => {
   const normal = { annual: 5, monthly: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] };
@@ -130,6 +130,15 @@ describe("monthKey", () => {
   it("crosses year boundaries", () => {
     expect(monthKey(new Date(2026, 0, 31), -1)).toBe("2025-12");
     expect(monthKey(new Date(2026, 11, 1), 1)).toBe("2027-01");
+  });
+});
+
+describe("distanceM", () => {
+  it("measures edges along both axes", () => {
+    expect(distanceM([110, 0], [110.001, 0])).toBeCloseTo(111.32, 1);
+    expect(distanceM([110, -7], [110, -6.999])).toBeCloseTo(110.54, 1);
+    // A degree of longitude shrinks away from the equator.
+    expect(distanceM([110, -7], [110.001, -7])).toBeCloseTo(111.32 * Math.cos((7 * Math.PI) / 180), 1);
   });
 });
 
