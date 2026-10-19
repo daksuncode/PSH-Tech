@@ -1,13 +1,32 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import type { BillReading } from "../../shared/protocol";
 import { DEFAULTS, hitungPlts } from "../../shared/solar";
-import { PLN_TARIFF_R1 } from "../../shared/tariff";
+import { GOLONGAN_RUMAH, PLN_TARIFF_R1 } from "../../shared/tariff";
 import { readBillPhoto } from "../lib/ai";
 import { DAYS_IN_MONTH, SYSTEMS, type Climatology, type LatLon, type SystemType } from "../lib/psh";
 import ProductionForecast from "./ProductionForecast";
 
 /** Years the comparison runs over: a typical panel performance warranty. */
 const YEARS = 25;
+
+// ponytail: cost/area factors are installer rules of thumb, not a published survey; replace with real quotes.
+/** `biaya` scales the installed cost per kWp, `luas` the roof area per panel. Genteng is the baseline the presets assume. */
+const ATAP = [
+  { id: "genteng", label: "Genteng (tanah liat/keramik/beton)", biaya: 1, luas: 1, catatan: "" },
+  { id: "metal", label: "Metal / spandek", biaya: 0.95, luas: 1, catatan: "Rel dijepit langsung ke gelombang atap, pemasangan paling mudah." },
+  {
+    id: "dak", label: "Dak beton (datar)", biaya: 1.1, luas: 1.3,
+    catatan: "Panel dipasang di rangka miring dengan pemberat, dan antarbaris perlu jarak supaya tidak saling membayangi.",
+  },
+  {
+    id: "asbes", label: "Asbes", biaya: 1, luas: 1,
+    catatan: "Tidak disarankan: asbes rapuh dan debunya berbahaya kalau dibor. Ganti dulu dengan metal/spandek.",
+  },
+] as const;
+const RANGKA = [
+  { id: "baja", label: "Baja ringan", biaya: 1, catatan: "Panel + rel menambah ±15 kg/m²; minta installer cek kekuatan rangka." },
+  { id: "kayu", label: "Kayu", biaya: 1.05, catatan: "Cek rayap dan kayu lapuk; sering perlu perkuatan (±5% biaya)." },
+] as const;
 
 const fmt = (v: number, digits = 0) =>
   v.toLocaleString("id-ID", { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -30,12 +49,8 @@ type Props = {
   /** Clicked point for the 3-day forecast. */
   point?: LatLon | null;
   system: SystemType;
-  /** m² of the roof or plot drawn on the map, if any. */
+  /** m² of the roof or plot drawn on the map (with the map's floating button), if any. */
   roofArea: number | null;
-  drawing: boolean;
-  onDraw: () => void;
-  onCancelDraw: () => void;
-  onClearRoof: () => void;
 };
 
 /** Monthly kWh from a reading: the kWh figure, else the bill amount at the R-1 tariff. */
@@ -104,7 +119,7 @@ function BillUpload({ onKwh }: { onKwh: (kwh: number) => void }) {
  * switching type resets every input to that type's defaults.
  */
 export default function Calculator({
-  data, sourceLabel, pvout, billReader, point, system, roofArea, drawing, onDraw, onCancelDraw, onClearRoof,
+  data, sourceLabel, pvout, billReader, point, system, roofArea,
 }: Props) {
   const preset = SYSTEMS[system];
   const [bill, setBill] = useState(preset.defaultBill);
@@ -114,6 +129,26 @@ export default function Calculator({
   const [biaya, setBiaya] = useState(preset.biayaPerKwp);
   const [pr, setPr] = useState(0.8);
   const [siang, setSiang] = useState(Math.round(preset.daytimeShare * 100));
+  const [golId, setGolId] = useState<string>("1300");
+  const [atapId, setAtapId] = useState<string>("genteng");
+  const [rangkaId, setRangkaId] = useState<string>("baja");
+
+  const golongan = system === "rumah" ? GOLONGAN_RUMAH.find((g) => g.id === golId)! : null;
+  const onRoof = preset.areaLabel === "atap";
+  const atap = ATAP.find((a) => a.id === atapId)!;
+  // A flat concrete slab carries its own frame; there is no rafter type to pick.
+  const rangka = atap.id === "dak" ? null : RANGKA.find((r) => r.id === rangkaId)!;
+  const areaPerPanel = preset.areaPerPanel * (onRoof ? atap.luas : 1);
+  /** Changing the roof resets the cost per kWp to the preset scaled by its factors (still editable below). */
+  function pickRoof(a: string, r: string) {
+    setAtapId(a);
+    setRangkaId(r);
+    const af = ATAP.find((x) => x.id === a)!.biaya;
+    const rf = a === "dak" ? 1 : RANGKA.find((x) => x.id === r)!.biaya;
+    setBiaya(Math.round((preset.biayaPerKwp * af * rf) / 100_000) * 100_000);
+  }
+  // 450 VA subsidised: Rp415/kWh is too cheap for PV to ever pay back, so no comparison is shown.
+  const blocked = golongan?.layak === "tidak";
 
   const base = {
     psh: data.annual,
@@ -125,7 +160,7 @@ export default function Calculator({
   };
   const valid = tarif > 0 && pr > 0 && siang > 0;
   const suggested = valid && bill > 0 ? hitungPlts(base) : null;
-  const plan = !valid ? null : kwpOverride === null ? suggested : kwpOverride > 0 ? hitungPlts({ ...base, kapasitasKwp: kwpOverride }) : null;
+  const plan = !valid || blocked ? null : kwpOverride === null ? suggested : kwpOverride > 0 ? hitungPlts({ ...base, kapasitasKwp: kwpOverride }) : null;
 
   const kwp = plan?.kapasitas_kwp_terpasang ?? 0;
   const savedMonth = (plan?.penghematan_rp_tahun ?? 0) / 12;
@@ -136,7 +171,7 @@ export default function Calculator({
   const worst = Math.min(...data.monthly) * kwp * pr * 30;
   const pvoutYearly = pvout && pvout.slice(1).reduce((sum, v, i) => sum + v * DAYS_IN_MONTH[i], 0) * kwp;
   // ponytail: whole area ÷ m² per panel (spacing included); no setbacks, chimneys or shade.
-  const roofPanels = roofArea ? Math.floor(roofArea / preset.areaPerPanel) : 0;
+  const roofPanels = roofArea ? Math.floor(roofArea / areaPerPanel) : 0;
   const roofKwp = (roofPanels * DEFAULTS.dayaPanelWp) / 1000;
   const num = (set: (v: number) => void) => (e: ChangeEvent<HTMLInputElement>) => set(Number(e.target.value) || 0);
 
@@ -145,6 +180,49 @@ export default function Calculator({
       <section>
         <h3>Perbandingan pengeluaran</h3>
         {billReader && <BillUpload onKwh={(kwh) => setBill(Math.round(kwh * tarif))} />}
+        {(golongan || onRoof) && (
+          <div className="fields">
+            {golongan && (
+              <label>
+                Daya listrik PLN
+                <select
+                  value={golId}
+                  onChange={(e) => {
+                    setGolId(e.target.value);
+                    setTarif(GOLONGAN_RUMAH.find((g) => g.id === e.target.value)!.tarif);
+                  }}
+                >
+                  {GOLONGAN_RUMAH.map((g) => (
+                    <option key={g.id} value={g.id}>{g.label}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {onRoof && (
+              <label>
+                Jenis atap
+                <select value={atapId} onChange={(e) => pickRoof(e.target.value, rangkaId)}>
+                  {ATAP.map((a) => (
+                    <option key={a.id} value={a.id}>{a.label}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {onRoof && rangka && (
+              <label>
+                Rangka atap
+                <select value={rangkaId} onChange={(e) => pickRoof(atapId, e.target.value)}>
+                  {RANGKA.map((r) => (
+                    <option key={r.id} value={r.id}>{r.label}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
+        {onRoof && (atap.catatan || rangka?.catatan) && (
+          <p className="muted small">{[atap.catatan, rangka?.catatan].filter(Boolean).join(" ")}</p>
+        )}
         <div className="fields">
           <label>
             Tagihan listrik per bulan (Rp)
@@ -173,14 +251,7 @@ export default function Calculator({
             )}
         </p>
         <div className="roof-row">
-          {drawing ? (
-            <>
-              <span className="muted small">Klik sudut-sudut {preset.areaLabel} di peta…</span>
-              <button type="button" className="link-btn" onClick={onCancelDraw}>
-                Batal
-              </button>
-            </>
-          ) : roofArea ? (
+          {roofArea ? (
             <>
               <span className="small">
                 {preset.areaLabel[0].toUpperCase() + preset.areaLabel.slice(1)} ±{fmt(roofArea)} m² · muat{" "}
@@ -191,17 +262,9 @@ export default function Calculator({
                   Pakai
                 </button>
               )}
-              <button type="button" className="link-btn" onClick={onDraw}>
-                Gambar ulang
-              </button>
-              <button type="button" className="link-btn" onClick={onClearRoof}>
-                Hapus
-              </button>
             </>
           ) : (
-            <button type="button" className="secondary" disabled={!point} onClick={onDraw}>
-              Gambar {preset.areaLabel} di peta
-            </button>
+            <span className="muted small">Gambar {preset.areaLabel} lewat tombol di tengah atas peta.</span>
           )}
         </div>
 
@@ -239,6 +302,12 @@ export default function Calculator({
               <span>Dengan PLTS</span>
               <i className="solar" style={{ width: `${(totalWith / max) * 100}%` }} />
             </div>
+            {golongan?.layak === "pertimbangkan" && (
+              <p className="hint">
+                <strong>Bahan pertimbangan saja.</strong> Daya 900 VA (tarif Rp{fmt(golongan.tarif)}/kWh) membuat
+                penghematannya kecil dan pemakaian siangnya terbatas. Hitungan pasti mulai dari 1.300 VA.
+              </p>
+            )}
             <p className="result">
               {plan.balik_modal_tahun !== null && plan.balik_modal_tahun <= YEARS ? (
                 <>
@@ -251,6 +320,12 @@ export default function Calculator({
               )}
             </p>
           </>
+        ) : blocked ? (
+          <p className="result">
+            <strong>Daya 450 VA bersubsidi belum masuk hitungan PLTS atap.</strong> Tarifnya hanya Rp415/kWh, jadi
+            penghematannya tidak akan menutup biaya pasang selama umur panel. Pertimbangkan setelah naik daya ke
+            1.300 VA atau lebih.
+          </p>
         ) : (
           <p className="muted small">Isi tagihan listrik atau ukuran PLTS untuk melihat perbandingannya.</p>
         )}
@@ -261,7 +336,7 @@ export default function Calculator({
           <h3>Listrik yang dihasilkan</h3>
           <dl className="stats">
             <div><dt>Panel {DEFAULTS.dayaPanelWp} Wp</dt><dd>{fmt(plan.jumlah_panel)} keping</dd></div>
-            <div><dt>Luas {preset.areaLabel}</dt><dd>±{fmt(plan.jumlah_panel * preset.areaPerPanel)} m²</dd></div>
+            <div><dt>Luas {preset.areaLabel}</dt><dd>±{fmt(plan.jumlah_panel * areaPerPanel)} m²</dd></div>
             <div>
               <dt>Menutup pemakaian</dt>
               <dd>{plan.porsi_kebutuhan_tertutup_persen === null ? "—" : `${fmt(plan.porsi_kebutuhan_tertutup_persen)}%`}</dd>
@@ -313,7 +388,7 @@ export default function Calculator({
               <dt>Area digambar</dt>
               <dd>
                 {preset.areaLabel} ±{fmt(roofArea)} m², muat {fmt(roofPanels)} panel ({fmt(roofKwp, 2)} kWp) dengan ±
-                {fmt(preset.areaPerPanel, 1)} m² per panel; belum dikurangi jarak tepi, penghalang, dan bayangan
+                {fmt(areaPerPanel, 1)} m² per panel; belum dikurangi jarak tepi, penghalang, dan bayangan
               </dd>
             </>
           )}
@@ -328,8 +403,15 @@ export default function Calculator({
           <dt>Nilai yang dipakai</dt>
           <dd>
             <ul>
-              <li>Tarif Rp{fmt(tarif, 2)}/kWh (bawaan: {preset.tarifLabel})</li>
+              <li>Tarif Rp{fmt(tarif, 2)}/kWh (bawaan: {golongan ? `R-1 ${golongan.label}` : preset.tarifLabel})</li>
               <li>Biaya pasang Rp{fmt(biaya)}/kWp (perkiraan pasar; ganti dengan penawaran kontraktor)</li>
+              {onRoof && (
+                <li>
+                  Atap {atap.label.toLowerCase()}
+                  {rangka ? `, rangka ${rangka.label.toLowerCase()}` : ""}: biaya ×{fmt(atap.biaya * (rangka?.biaya ?? 1), 2)}, luas
+                  per panel ×{fmt(atap.luas, 1)} terhadap atap genteng
+                </li>
+              )}
               <li>
                 Porsi pemakaian siang {siang}%, efisiensi sistem (PR) {fmt(pr, 2)}
               </li>

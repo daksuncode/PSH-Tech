@@ -129,15 +129,22 @@ export function regionBounds(g: Polygon | MultiPolygon): Bounds {
   return [[w, s], [e, n]];
 }
 
-/**
- * Area in m² of a small lon/lat ring (a roof or a plot), on a flat projection
- * around its first corner. Error is well under 1 % for anything a few km across.
- */
+// Metres per degree for the flat projection below; well under 1 % off for anything a few km across.
+const M_PER_DEG_LON = 111_320;
+const M_PER_DEG_LAT = 110_540;
+
+/** Distance in m between two nearby lon/lat points (a roof edge). */
+export function distanceM([lon1, lat1]: [number, number], [lon2, lat2]: [number, number]): number {
+  const kx = M_PER_DEG_LON * Math.cos((((lat1 + lat2) / 2) * Math.PI) / 180);
+  return Math.hypot((lon2 - lon1) * kx, (lat2 - lat1) * M_PER_DEG_LAT);
+}
+
+/** Area in m² of a small lon/lat ring (a roof or a plot), on a flat projection around its first corner. */
 export function ringAreaM2(ring: [number, number][]): number {
   if (ring.length < 3) return 0;
   const [lon0, lat0] = ring[0];
-  const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
-  const ky = 110_540;
+  const kx = M_PER_DEG_LON * Math.cos((lat0 * Math.PI) / 180);
+  const ky = M_PER_DEG_LAT;
   let twice = 0;
   ring.forEach(([lon, lat], i) => {
     const [lon2, lat2] = ring[(i + 1) % ring.length];
