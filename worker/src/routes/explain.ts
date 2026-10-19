@@ -7,7 +7,7 @@ import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
 import { EXPLAIN_SYSTEM, OUTLOOK_SYSTEM } from "../prompts";
 import type { RegionSummary } from "../regions";
-import { DAYS_PER_MONTH, DEFAULTS } from "../solar";
+import { DAYS_PER_MONTH, DEFAULTS } from "../../../shared/solar";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const SOURCE_LABEL = { nasa: "NASA POWER", gsa: "Global Solar Atlas", diff: "Selisih GSA − NASA" } as const;

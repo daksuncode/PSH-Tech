@@ -2,13 +2,15 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import {
   NO_DATA_COLOR, formatSigned, rampFor, regionName, regionValue,
-  type LatLon, type Period, type RegionProps, type Regions, type Source,
+  type Bounds, type LatLon, type Period, type RegionProps, type Regions, type Source,
 } from "../lib/psh";
 
 // Free, keyless vector basemap built on OpenStreetMap data.
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
 const INDONESIA_BOUNDS: [[number, number], [number, number]] = [[94, -11.5], [142, 7]];
 const SOURCE = "regions";
+const ROOF = "roof";
+type Ring = [number, number][];
 
 type Props = {
   regions: Regions | null;
@@ -17,6 +19,18 @@ type Props = {
   selectedId: number | null;
   /** `at` is the clicked point, which lies inside the region. */
   onSelect: (region: RegionProps, at: LatLon) => void;
+  /** Fly here whenever `key` changes. */
+  focus?: { bounds: Bounds; key: string } | null;
+  /** Off = transparent fill; outlines and clicks stay. */
+  showColors: boolean;
+  /** Draw mode: clicks add roof corners instead of selecting regions. */
+  drawing: boolean;
+  /** Where and how close to zoom in when drawing starts. */
+  drawCenter: LatLon | null;
+  drawZoom: number;
+  roof: Ring | null;
+  onDrawn: (ring: Ring) => void;
+  onCancelDraw: () => void;
 };
 
 type Expr = maplibregl.ExpressionSpecification;
@@ -46,15 +60,50 @@ function formatValue(v: number | null, source: Source): string {
 const whenState = (key: string): maplibregl.ExpressionSpecification =>
   ["case", ["boolean", ["feature-state", key], false], 1, 0];
 
-export default function PshMap({ regions, source, period, selectedId, onSelect }: Props) {
+// Colours fade when zoomed in, so streets and buildings show through for drawing a roof.
+const FILL_OPACITY: Expr = ["interpolate", ["linear"], ["zoom"], 12, 0.85, 16, 0.15];
+// White borders separate coloured regions; without colours they need to be dark enough to see.
+const lineColor = (showColors: boolean) => (showColors ? "#ffffff" : "#8a8780");
+
+/** 12×8 px tile that reads as PV cells: dark blue with light gaps. */
+function pvPattern() {
+  const [w, h] = [12, 8];
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      data.set(x === 0 || y === 0 ? [214, 224, 238, 240] : [28, 56, 96, 230], (y * w + x) * 4);
+    }
+  }
+  return { width: w, height: h, data };
+}
+
+/** Finished roof as a polygon; a roof in progress as its path (to the cursor) and corners. */
+function roofData(ring: Ring, closed: boolean, cursor?: [number, number]): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = [];
+  if (closed && ring.length >= 3) {
+    features.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } });
+  } else {
+    const path = cursor ? [...ring, cursor] : ring;
+    if (path.length >= 2) features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: path } });
+    for (const p of ring) features.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+export default function PshMap({
+  regions, source, period, selectedId, onSelect, focus, showColors, drawing, drawCenter, drawZoom, roof, onDrawn,
+  onCancelDraw,
+}: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const onSelectRef = useRef(onSelect);
-  const viewRef = useRef({ source, period });
+  const viewRef = useRef({ source, period, showColors });
   const selectedRef = useRef<number | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
+  const drawRef = useRef({ on: drawing, ring: [] as Ring, roof, onDrawn, onCancelDraw });
   onSelectRef.current = onSelect;
-  viewRef.current = { source, period };
+  viewRef.current = { source, period, showColors };
+  Object.assign(drawRef.current, { on: drawing, roof, onDrawn, onCancelDraw });
 
   // Create the map once.
   useEffect(() => {
@@ -79,7 +128,7 @@ export default function PshMap({ regions, source, period, selectedId, onSelect }
 
     map.on("mousemove", "regions-fill", (e) => {
       const f = e.features?.[0];
-      if (!f) return;
+      if (!f || drawRef.current.on) return;
       map.getCanvas().style.cursor = "pointer";
       setHover(f.id);
       const p = f.properties as RegionProps;
@@ -94,13 +143,48 @@ export default function PshMap({ regions, source, period, selectedId, onSelect }
       popup.setLngLat(e.lngLat).setDOMContent(content).addTo(map);
     });
     map.on("mouseleave", "regions-fill", () => {
-      map.getCanvas().style.cursor = "";
+      if (!drawRef.current.on) map.getCanvas().style.cursor = "";
       setHover(undefined);
       popup.remove();
     });
     map.on("click", "regions-fill", (e) => {
       const f = e.features?.[0];
-      if (f) onSelectRef.current(f.properties as RegionProps, { lat: e.lngLat.lat, lon: e.lngLat.lng });
+      if (f && !drawRef.current.on) onSelectRef.current(f.properties as RegionProps, { lat: e.lngLat.lat, lon: e.lngLat.lng });
+    });
+
+    // Roof drawing: click corners; click the first corner again, or double-click, to close.
+    map.on("load", () => {
+      map.addImage("pv-cells", pvPattern());
+      map.addSource(ROOF, { type: "geojson", data: roofData(drawRef.current.roof ?? [], true) });
+      map.addLayer({ id: "roof-fill", type: "fill", source: ROOF, filter: ["==", "$type", "Polygon"], paint: { "fill-pattern": "pv-cells" } });
+      map.addLayer({ id: "roof-line", type: "line", source: ROOF, paint: { "line-color": "#e2662d", "line-width": 2 } });
+      map.addLayer({
+        id: "roof-corners", type: "circle", source: ROOF, filter: ["==", "$type", "Point"],
+        paint: { "circle-radius": 4, "circle-color": "#ffffff", "circle-stroke-color": "#e2662d", "circle-stroke-width": 2 },
+      });
+    });
+    const setRoof = (data: GeoJSON.FeatureCollection) => (map.getSource(ROOF) as GeoJSONSource | undefined)?.setData(data);
+    map.on("click", (e) => {
+      const d = drawRef.current;
+      if (!d.on) return;
+      const first = d.ring[0];
+      const last = d.ring[d.ring.length - 1];
+      if (d.ring.length >= 3 && map.project(first).dist(e.point) < 10) {
+        d.onDrawn([...d.ring]);
+        return;
+      }
+      // The two clicks of a double-click land on the same spot; keep one corner.
+      if (last && map.project(last).dist(e.point) < 4) return;
+      d.ring.push([e.lngLat.lng, e.lngLat.lat]);
+      setRoof(roofData(d.ring, false));
+    });
+    map.on("dblclick", () => {
+      const d = drawRef.current;
+      if (d.on && d.ring.length >= 3) d.onDrawn([...d.ring]);
+    });
+    map.on("mousemove", (e) => {
+      const d = drawRef.current;
+      if (d.on && d.ring.length) setRoof(roofData(d.ring, false, [e.lngLat.lng, e.lngLat.lat]));
     });
 
     mapRef.current = map;
@@ -133,7 +217,7 @@ export default function PshMap({ regions, source, period, selectedId, onSelect }
         source: SOURCE,
         paint: {
           "fill-color": fillColor(viewRef.current.source, viewRef.current.period),
-          "fill-opacity": 0.85,
+          "fill-opacity": viewRef.current.showColors ? FILL_OPACITY : 0,
         },
       }, firstLabel);
       map.addLayer({
@@ -141,7 +225,7 @@ export default function PshMap({ regions, source, period, selectedId, onSelect }
         type: "line",
         source: SOURCE,
         paint: {
-          "line-color": "#ffffff",
+          "line-color": lineColor(viewRef.current.showColors),
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.2, 10, 1],
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.35, 8, 0.8],
         },
@@ -184,5 +268,41 @@ export default function PshMap({ regions, source, period, selectedId, onSelect }
     if (selectedId !== null) map.setFeatureState({ source: SOURCE, id: selectedId }, { selected: true });
   }, [selectedId, regions]);
 
-  return <div ref={container} className="map" aria-label="Peta Peak Sun Hours Indonesia" />;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map?.getLayer("regions-fill")) return;
+    map.setPaintProperty("regions-fill", "fill-opacity", showColors ? FILL_OPACITY : 0);
+    map.setPaintProperty("regions-line", "line-color", lineColor(showColors));
+  }, [showColors]);
+
+  // Enter/leave draw mode, and show the finished roof otherwise.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const setRoof = (data: GeoJSON.FeatureCollection) => (map.getSource(ROOF) as GeoJSONSource | undefined)?.setData(data);
+    if (!drawing) {
+      setRoof(roofData(roof ?? [], true));
+      return;
+    }
+    drawRef.current.ring = [];
+    setRoof(roofData([], false));
+    popupRef.current?.remove();
+    map.doubleClickZoom.disable();
+    map.getCanvas().style.cursor = "crosshair";
+    if (drawCenter && map.getZoom() < drawZoom - 2) map.flyTo({ center: [drawCenter.lon, drawCenter.lat], zoom: drawZoom });
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && drawRef.current.onCancelDraw();
+    addEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+      map.doubleClickZoom.enable();
+      map.getCanvas().style.cursor = "";
+    };
+  }, [drawing, roof]);
+
+  useEffect(() => {
+    if (focus) mapRef.current?.fitBounds(focus.bounds, { padding: 60, maxZoom: 11, duration: 900 });
+    // Keyed so re-choosing the same region flies back to it.
+  }, [focus?.key]);
+
+  return <div ref={container} className="map" aria-label="Peta sinar matahari Indonesia" />;
 }

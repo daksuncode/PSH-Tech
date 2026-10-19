@@ -8,6 +8,7 @@ import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import type { Topology } from "topojson-specification";
 import { feature } from "topojson-client";
 import { gsaMonthlyEstimate } from "../../shared/gsa";
+import { PLN_TARIFF_B2, PLN_TARIFF_I3, PLN_TARIFF_R1 } from "../../shared/tariff";
 import type { TrendMonth } from "../../shared/protocol";
 
 export const MONTHS = [
@@ -109,6 +110,40 @@ export function regionName(r: RegionProps): string {
 /** Parent names, e.g. "Kota Bandung, Jawa Barat". */
 export function regionParents(r: RegionProps): string {
   return r.kb ? `${regencyLabel(r.kb)}, ${r.pr}` : r.pr;
+}
+
+export type Bounds = [[number, number], [number, number]];
+
+/** [[west, south], [east, north]] of a region's geometry. */
+export function regionBounds(g: Polygon | MultiPolygon): Bounds {
+  const rings = g.type === "Polygon" ? g.coordinates : g.coordinates.flat();
+  let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const ring of rings) {
+    for (const [x, y] of ring) {
+      w = Math.min(w, x);
+      e = Math.max(e, x);
+      s = Math.min(s, y);
+      n = Math.max(n, y);
+    }
+  }
+  return [[w, s], [e, n]];
+}
+
+/**
+ * Area in m² of a small lon/lat ring (a roof or a plot), on a flat projection
+ * around its first corner. Error is well under 1 % for anything a few km across.
+ */
+export function ringAreaM2(ring: [number, number][]): number {
+  if (ring.length < 3) return 0;
+  const [lon0, lat0] = ring[0];
+  const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
+  const ky = 110_540;
+  let twice = 0;
+  ring.forEach(([lon, lat], i) => {
+    const [lon2, lat2] = ring[(i + 1) % ring.length];
+    twice += (lon - lon0) * kx * (lat2 - lat0) * ky - (lon2 - lon0) * kx * (lat - lat0) * ky;
+  });
+  return Math.abs(twice) / 2;
 }
 
 /** Load a level's TopoJSON from public/data and convert it to GeoJSON. */
@@ -315,6 +350,64 @@ export async function fetchTrend(lat: number, lon: number, today: Date, signal?:
 
 export type LatLon = { lat: number; lon: number };
 
+export type SystemType = "rumah" | "komersial" | "skala-besar";
+
+export type SystemPreset = {
+  label: string;
+  hint: string;
+  tarif: number;
+  tarifLabel: string;
+  biayaPerKwp: number;
+  defaultBill: number;
+  /** m² of roof or land per 550 Wp panel, spacing included. */
+  areaPerPanel: number;
+  areaLabel: string;
+  /** Scales the Faiman heat-loss coefficients: panels close to a roof run hotter than open racks. */
+  cooling: number;
+  /** Share of use while the sun is up: homes use most at night, offices by day, factories in shifts. */
+  daytimeShare: number;
+};
+
+// Calibration knobs: typical Indonesian market figures, all editable in the calculator.
+export const SYSTEMS: Record<SystemType, SystemPreset> = {
+  rumah: {
+    label: "Rumah",
+    hint: "Atap rumah, 1–10 kWp",
+    tarif: PLN_TARIFF_R1,
+    tarifLabel: "R-1 rumah tangga 1.300–2.200 VA",
+    biayaPerKwp: 14_000_000,
+    defaultBill: 500_000,
+    areaPerPanel: 2.6,
+    areaLabel: "atap",
+    cooling: 0.8,
+    daytimeShare: 0.4,
+  },
+  komersial: {
+    label: "Komersial",
+    hint: "Ruko, kantor, gudang, 10–200 kWp",
+    tarif: PLN_TARIFF_B2,
+    tarifLabel: "B-2 bisnis 6.600 VA–200 kVA",
+    biayaPerKwp: 11_000_000,
+    defaultBill: 10_000_000,
+    areaPerPanel: 2.6,
+    areaLabel: "atap",
+    cooling: 0.9,
+    daytimeShare: 0.75,
+  },
+  "skala-besar": {
+    label: "Skala besar",
+    hint: "Di lahan, untuk industri, ≥500 kWp",
+    tarif: PLN_TARIFF_I3,
+    tarifLabel: "I-3 industri di atas 200 kVA, luar waktu beban puncak",
+    biayaPerKwp: 9_000_000,
+    defaultBill: 200_000_000,
+    areaPerPanel: 5.5,
+    areaLabel: "lahan",
+    cooling: 1,
+    daytimeShare: 0.6,
+  },
+};
+
 /** Equator-facing panel at latitude tilt, at least 10° so rain keeps it clean. Azimuth as Open-Meteo: 0° S, 180° N. */
 export function panelOrientation(lat: number): { tilt: number; azimuth: number } {
   return { tilt: Math.max(10, Math.round(Math.abs(lat))), azimuth: lat < 0 ? 180 : 0 };
@@ -355,9 +448,9 @@ export type ForecastDay = {
 
 /**
  * Hourly yield = kWp × GTI/1000 × (1 − other losses) × (1 + γ·(T_cell − 25)),
- * with T_cell = T_air + GTI / (U0 + U1·wind) (Faiman).
+ * with T_cell = T_air + GTI / (cooling·(U0 + U1·wind)) (Faiman; cooling 1 = open rack).
  */
-export function forecastDays(h: OpenMeteoForecast, kwp: number): ForecastDay[] {
+export function forecastDays(h: OpenMeteoForecast, kwp: number, cooling = 1): ForecastDay[] {
   type Acc = { kwh: number; ideal: number; wh: number; airMax: number; wind: number; sunHours: number; cellMax: number };
   const days = new Map<string, Acc>();
   h.time.forEach((t, i) => {
@@ -366,7 +459,7 @@ export function forecastDays(h: OpenMeteoForecast, kwp: number): ForecastDay[] {
     const g = h.global_tilted_irradiance[i] ?? 0;
     const air = h.temperature_2m[i] ?? 25;
     const wind = h.wind_speed_10m[i] ?? 0;
-    const cell = air + g / (FAIMAN_U0 + FAIMAN_U1 * wind);
+    const cell = air + g / (cooling * (FAIMAN_U0 + FAIMAN_U1 * wind));
     const ideal = kwp * (g / 1000) * (1 - PV_OTHER_LOSSES);
     d.ideal += ideal;
     d.kwh += ideal * (1 + PV_TEMP_COEFF * (cell - 25));
