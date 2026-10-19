@@ -37,20 +37,33 @@ Peta **Peak Sun Hours (PSH)** Indonesia untuk perencanaan PLTS atap / PLTS surya
 
 ## Fitur
 
-- Peta PSH per **kabupaten/kota** atau per **kecamatan** (hanya daratan), bisa pilih rata-rata tahunan atau per bulan
-- Dropdown **Sumber data**: NASA POWER, Global Solar Atlas, atau **Selisih (GSA − NASA)** dengan skala warna divergen
-- Klik wilayah → nama, induk wilayah, lalu tab **Ringkasan** (nilai NASA/GSA/selisih, grafik 12 bulan),
-  **Tren**, **Penjelasan**, dan **Kalkulator**
+- Peta PSH per **kabupaten/kota** (hanya daratan). Klik kabupaten/kota → daftar kecamatannya di panel kanan
+  (dengan nilai PSH masing-masing) → pilih kecamatan, dan peta pindah ke tingkat kecamatan lalu zoom ke kecamatan itu
+- Kartu mengambang di kiri bawah peta: **Sumber data** (NASA POWER, Global Solar Atlas, atau
+  **Selisih (GSA − NASA)** dengan skala warna divergen), **Periode** (rata-rata tahunan atau per bulan), skala warna,
+  dan sakelar **Warna peta** (mati = hanya garis batas). Warna memudar saat zoom dekat supaya jalan dan bangunan terlihat
+- **Gambar atap/lahan di peta** dari tab Kalkulator: klik sudut-sudutnya (klik titik pertama atau klik dua kali untuk
+  selesai), area terisi pola panel surya, lalu panel kanan menghitung luas, jumlah panel yang muat, dan kWp-nya
+  (tombol "Pakai" memakai ukuran itu di perbandingan pengeluaran). Peta dasar belum punya citra satelit
+- Panel wilayah: tab **Ringkasan** (nilai NASA/GSA/selisih, grafik 12 bulan), **Tren**, **Penjelasan**, dan
+  **Kalkulator**. Layar hanya menampilkan data dan penjelasan singkat untuk orang awam
+- **Laporan teknis (PDF)** untuk engineer: semua tab plus blok "Detail teknis" (sumber, resolusi, titik, rumus,
+  konstanta, asumsi) yang hanya muncul di laporan, disimpan lewat "Simpan sebagai PDF" di dialog cetak browser
 - Tab **Tren** di titik yang diklik:
   - PSH 7 hari terakhir dari satelit Himawari-9, dikalibrasi ke NASA POWER lewat hari-hari yang datanya ada
     di keduanya (satelit ini membaca ±8% lebih tinggi dari NASA di titik yang dicek)
   - 12 bulan terakhir (pengamatan) dan 12 bulan ke depan (prakiraan musiman, lalu rata-rata jangka panjang),
     dengan produksi 1 kWp
   - **Analisa AI** atas tren itu (kalau backend aktif)
-- **Prakiraan 3 hari** di tab Kalkulator: produksi PLTS dari prakiraan cuaca (radiasi panel miring, suhu udara,
-  angin) dengan koreksi suhu panel per jam (model Faiman, −0,4%/°C), plus PR efektif hasilnya
-- Kalkulator PLTS: produksi = PSH × kWp × performance ratio, plus estimasi kWp untuk kebutuhan kWh/bulan,
-  dan pembanding produksi tahunan dari PVOUT GSA
+- **Jenis PLTS** di bawah wilayah: Rumah (tarif R-1, ±Rp14 juta/kWp), Komersial (B-2, ±Rp11 juta/kWp), atau
+  Skala besar di lahan (I-3, ±Rp9 juta/kWp). Jenisnya mengatur nilai bawaan kalkulator: tarif, biaya pasang,
+  tagihan contoh, porsi pemakaian siang, luas atap/lahan, dan pendinginan panel
+- Tab **Kalkulator** = **perbandingan pengeluaran**: tagihan PLN per bulan dan total 25 tahun tanpa dan dengan
+  PLTS, biaya pasang, dan balik modal. Memakai `hitungPlts` di `shared/solar.ts`, kalkulator yang sama dengan
+  asisten AI. Hanya pemakaian siang yang bisa diganti listrik surya (tanpa baterai, dan ekspor ke PLN tidak
+  mengurangi tagihan sejak Permen ESDM 2/2024)
+- **Perkiraan listrik 3 hari** di tab Kalkulator: produksi dari prakiraan cuaca (radiasi panel miring, suhu udara,
+  angin) dengan koreksi suhu panel per jam (model Faiman, −0,4%/°C), plus efisiensi hasilnya
 - **Fitur AI** (muncul otomatis kalau backend punya API key):
   - **Asisten konsultasi PLTS**: chat bebas; AI mengambil data PSH wilayah dan menghitung kWp, produksi,
     biaya, serta balik modal lewat kalkulator di kode (bukan tebakan model)

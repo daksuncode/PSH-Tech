@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calibrateRecent, forecastDays, monthKey, panelOrientation, recentDays, trendMonths } from "./psh";
+import { calibrateRecent, forecastDays, monthKey, panelOrientation, recentDays, trendMonths, ringAreaM2 } from "./psh";
 
 describe("recentDays", () => {
   const normal = { annual: 5, monthly: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] };
@@ -50,6 +50,11 @@ describe("forecastDays", () => {
     );
     expect(day.cellMax).toBeCloseTo(25 + 1000 / (25 + 6.84 * 5));
     expect(day.windDay).toBe(5);
+  });
+
+  it("runs roof-mounted panels hotter", () => {
+    const h = { time: ["2026-10-18T12:00"], global_tilted_irradiance: [1000], temperature_2m: [25], wind_speed_10m: [0] };
+    expect(forecastDays(h, 1, 0.8)[0].cellMax).toBeCloseTo(25 + 1000 / 20);
   });
 });
 
@@ -125,5 +130,19 @@ describe("monthKey", () => {
   it("crosses year boundaries", () => {
     expect(monthKey(new Date(2026, 0, 31), -1)).toBe("2025-12");
     expect(monthKey(new Date(2026, 11, 1), 1)).toBe("2027-01");
+  });
+});
+
+describe("ringAreaM2", () => {
+  it("measures a small square near the equator", () => {
+    // 0.001° × 0.001° at the equator ≈ 111.32 m × 110.54 m.
+    const ring: [number, number][] = [[110, 0], [110.001, 0], [110.001, 0.001], [110, 0.001]];
+    expect(ringAreaM2(ring)).toBeCloseTo(111.32 * 110.54, -1);
+  });
+
+  it("ignores winding order and needs three corners", () => {
+    const cw: [number, number][] = [[110, -7], [110, -6.999], [110.001, -6.999], [110.001, -7]];
+    expect(ringAreaM2(cw)).toBeCloseTo(ringAreaM2([...cw].reverse()), 6);
+    expect(ringAreaM2(cw.slice(0, 2))).toBe(0);
   });
 });

@@ -5,7 +5,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { Env } from "./env";
 import { getRegion, searchRegions } from "./regions";
-import { PltsInputError, hitungPlts } from "./solar";
+import { PltsInputError, hitungPlts } from "../../shared/solar";
 
 export const TOOL_NAMES = ["cari_wilayah", "hitung_plts"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
