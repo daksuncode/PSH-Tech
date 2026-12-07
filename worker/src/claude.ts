@@ -15,7 +15,7 @@ const SERVER_FALLBACK_MODELS = new Set([
 export class ConfigError extends Error {}
 
 export function modelFor(env: Env): string {
-  return env.CLAUDE_MODEL?.trim() || DEFAULT_MODEL;
+  return env.AI_MODEL?.trim() || DEFAULT_MODEL;
 }
 
 export function claudeClient(env: Env): Anthropic {
@@ -63,7 +63,7 @@ type TokenCounts = {
   cache_creation_input_tokens?: number | null;
 };
 
-function add(totals: UsageTotals, u: TokenCounts, model: string) {
+export function addTokens(totals: UsageTotals, u: TokenCounts, model: string) {
   const input = u.input_tokens ?? 0;
   const output = u.output_tokens ?? 0;
   const cacheRead = u.cache_read_input_tokens ?? 0;
@@ -88,10 +88,10 @@ export function addUsage(totals: UsageTotals, usage: Anthropic.Beta.Messages.Bet
       it.type === "message" || it.type === "fallback_message",
   );
   if (attempts.length === 0) {
-    add(totals, usage, model);
+    addTokens(totals, usage, model);
     return;
   }
-  for (const it of attempts) add(totals, it, it.model ?? model);
+  for (const it of attempts) addTokens(totals, it, it.model ?? model);
 }
 
 /**
