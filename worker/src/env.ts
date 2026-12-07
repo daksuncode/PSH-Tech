@@ -9,6 +9,10 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   /** Only for local testing against a mock API. */
   ANTHROPIC_BASE_URL?: string;
-  /** Overrides the default Claude model. */
-  CLAUDE_MODEL?: string;
+  /** Secrets for GPT, Gemini and DeepSeek models; only the one AI_MODEL needs is required. */
+  OPENAI_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  DEEPSEEK_API_KEY?: string;
+  /** Model id. claude-…, gpt-… or o…, gemini-… or deepseek-…; the prefix picks the provider. */
+  AI_MODEL?: string;
 }

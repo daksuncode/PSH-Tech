@@ -40,7 +40,7 @@ Notes:
 ## Stack
 
 React + Vite (TypeScript) and MapLibre GL JS on the frontend. One Cloudflare Worker serves the
-static build and the `/api/*` routes (Hono, Claude API). Per-request metrics go to Workers
+static build and the `/api/*` routes (Hono; Claude, GPT, Gemini or DeepSeek). Per-request metrics go to Workers
 Analytics Engine and are monitored in Grafana (`monitoring/`).
 
 ## Running locally
@@ -57,7 +57,7 @@ Region data is committed in `public/data/`, so nothing needs to be downloaded.
 With the AI backend:
 
 ```bash
-cp .dev.vars.example .dev.vars   # set ANTHROPIC_API_KEY
+cp .dev.vars.example .dev.vars   # set the API key for your AI_MODEL
 npm run dev:api                  # build + Worker at http://localhost:8787
 npm run dev                      # in another terminal; /api is proxied to :8787
 ```
@@ -73,13 +73,23 @@ npm run dev                      # in another terminal; /api is proxied to :8787
 | `POST /api/bill` | PLN bill or token receipt photo → JSON. Photos are not stored. |
 | `GET /api/health` | Worker status and whether the API key is set. |
 
-- The model is set with `CLAUDE_MODEL` in `wrangler.jsonc` (default `claude-opus-5-5`), with
-  server-side fallback enabled.
+- The model is set with `AI_MODEL` in `wrangler.jsonc` (default `claude-opus-5-5`). Its prefix
+  picks the provider, and only that provider's key is needed:
+
+  | `AI_MODEL` | Provider | Secret |
+  |---|---|---|
+  | `claude-…` | Anthropic, with server-side fallback | `ANTHROPIC_API_KEY` |
+  | `gpt-…`, `o…` | OpenAI | `OPENAI_API_KEY` |
+  | `gemini-…` | Google Gemini (OpenAI-compatible endpoint) | `GEMINI_API_KEY` |
+  | `deepseek-…` | DeepSeek | `DEEPSEEK_API_KEY` |
+
+  DeepSeek has no image input, so bill reading is off with a DeepSeek model. Cost estimates in
+  Grafana only cover Claude models.
 - Input is validated with Zod. Rate limit is 10 requests per minute per IP per endpoint, and
   conversation length and image size are capped.
-- A chat question usually calls Claude 1–3 times, at most 6. Watch cost in Grafana and set a
-  spend limit in the Anthropic Console. For public use, use Workers Paid because of the free
-  plan's CPU time limit.
+- A chat question usually calls the model 1–3 times, at most 6. Watch cost in Grafana and set a
+  spend limit with your provider. For public use, use Workers Paid because of the free plan's
+  CPU time limit.
 
 ## Updating the data
 
@@ -110,7 +120,7 @@ npm run deploy
 After the first deploy, set the API key once:
 
 ```bash
-npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put ANTHROPIC_API_KEY   # or OPENAI_, GEMINI_, DEEPSEEK_API_KEY
 ```
 
 Grafana runs separately with docker compose, see [`monitoring/README.md`](monitoring/README.md).
