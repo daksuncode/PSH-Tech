@@ -1,157 +1,138 @@
 # PSH-Tech
 
-Peta **Peak Sun Hours (PSH)** Indonesia untuk perencanaan PLTS atap / PLTS surya.
+Peta Peak Sun Hours (PSH) Indonesia per kabupaten/kota dan kecamatan, untuk membantu
+merencanakan PLTS atap.
 
-- **Data radiasi** (dua sumber, bisa dibandingkan di aplikasi). PSH = kWh/m²/hari ÷ 1 kW/m²,
-  jadi angka radiasi harian langsung sama dengan jam PSH.
-  - [NASA POWER](https://power.larc.nasa.gov), `ALLSKY_SFC_SW_DWN`, rata-rata jangka panjang,
-    grid 1° (±110 km).
-  - [Global Solar Atlas 2.0](https://globalsolaratlas.info) (World Bank/ESMAP, data © 2019 Solargis,
-    CC BY 4.0): GHI rata-rata harian ±280 m dan PVOUT (kWh/kWp/hari) ±1 km. GSA hanya
-    menerbitkan nilai bulanan untuk PVOUT, jadi PSH bulanan GSA **diestimasi** sebagai
-    GHI tahunan × (PVOUT bulan itu ÷ PVOUT tahunan).
-- **Batas wilayah:** batas administrasi BPS (34 provinsi, 522 kabupaten/kota, 7.069 kecamatan)
-  dari [OCHA HDX COD-AB](https://data.humdata.org/dataset/cod-ab-idn), diambil lewat salinan
-  [geoBoundaries](https://www.geoboundaries.org) "gbHumanitarian". Lisensi CC BY 3.0 IGO.
-- **Peta:** [MapLibre GL JS](https://maplibre.org) + basemap [OpenFreeMap](https://openfreemap.org)
-  (data © OpenStreetMap). Semuanya open source dan tanpa API key.
-- **Web:** React + Vite (TypeScript), di-deploy ke **Cloudflare Workers** (static assets).
-- **Backend AI:** Cloudflare Worker yang sama (`worker/`, Hono) memanggil Claude API; metrik per
-  request ke Workers Analytics Engine, dipantau dengan **Grafana** (`monitoring/`).
-
-> Kenapa bukan BMKG? API publik BMKG (`api.bmkg.go.id`) cuma menyediakan prakiraan cuaca
-> 3 hari, tanpa data radiasi. Data lama penyinaran BMKG (dataonline.bmkg.go.id) cocok untuk
-> **validasi** per stasiun, tapi bukan sumber utama peta.
+PSH adalah radiasi matahari harian dibagi 1 kW/m², jadi 4,8 kWh/m²/hari sama dengan 4,8 jam PSH.
+Dari angka itu produksi PLTS bisa dihitung: `PSH × kWp × performance ratio`.
 
 ## Fitur
 
-- Peta PSH per **kabupaten/kota** atau per **kecamatan** (hanya daratan), bisa pilih rata-rata tahunan atau per bulan
-- Dropdown **Sumber data**: NASA POWER, Global Solar Atlas, atau **Selisih (GSA − NASA)** dengan skala warna divergen
-- Klik wilayah → nama, induk wilayah, nilai NASA/GSA/selisih, dan grafik 12 bulan kedua sumber berdampingan
-- Kalkulator PLTS: produksi = PSH × kWp × performance ratio, plus estimasi kWp untuk kebutuhan kWh/bulan,
-  dan pembanding produksi tahunan dari PVOUT GSA
-- **Fitur AI** (muncul otomatis kalau backend punya API key):
-  - **Asisten konsultasi PLTS**: chat bebas; AI mengambil data PSH wilayah dan menghitung kWp, produksi,
-    biaya, serta balik modal lewat kalkulator di kode (bukan tebakan model)
-  - **Jelaskan dengan AI** di panel wilayah: arti angka, beda NASA vs GSA, pola musiman
-  - **Isi dari foto tagihan PLN**: AI membaca pemakaian kWh dari foto lalu mengisi kalkulator
+- Peta PSH per kabupaten/kota atau kecamatan (daratan saja), rata-rata tahunan atau per bulan.
+- Dua sumber data, NASA POWER dan Global Solar Atlas, plus mode selisih (GSA − NASA).
+- Panel wilayah: nilai kedua sumber dan grafik 12 bulan.
+- Kalkulator PLTS: produksi per bulan dari kWp, atau kWp yang dibutuhkan dari pemakaian kWh.
+- Fitur AI, tampil hanya kalau backend punya API key:
+  - asisten konsultasi yang mengambil data wilayah dan menghitung kWp, biaya, dan balik modal
+    lewat kalkulator di kode, bukan tebakan model;
+  - penjelasan angka satu wilayah;
+  - membaca pemakaian kWh dari foto tagihan PLN untuk mengisi kalkulator.
 
-## Menjalankan secara lokal
+## Sumber data
+
+| Data | Sumber | Resolusi | Lisensi |
+|---|---|---|---|
+| Radiasi | [NASA POWER](https://power.larc.nasa.gov) `ALLSKY_SFC_SW_DWN`, rata-rata jangka panjang | 1° (±110 km) | publik |
+| Radiasi | [Global Solar Atlas 2.0](https://globalsolaratlas.info) (World Bank/ESMAP, © Solargis): GHI dan PVOUT | ±280 m (GHI), ±1 km (PVOUT) | CC BY 4.0 |
+| Batas wilayah | BPS via [OCHA HDX COD-AB](https://data.humdata.org/dataset/cod-ab-idn), salinan [geoBoundaries](https://www.geoboundaries.org) gbHumanitarian: 34 provinsi, 522 kabupaten/kota, 7.069 kecamatan | | CC BY 3.0 IGO |
+| Basemap | [OpenFreeMap](https://openfreemap.org) (© OpenStreetMap) | | ODbL |
+
+Catatan:
+
+- GSA hanya menerbitkan PVOUT bulanan, jadi PSH bulanan GSA diestimasi sebagai
+  GHI tahunan × (PVOUT bulan itu ÷ PVOUT tahunan).
+- Grid NASA 1° terlalu kasar untuk membedakan kecamatan yang berdekatan. Pakai mode GSA untuk itu.
+- Beberapa pulau sangat kecil (mis. Kepulauan Seribu) tidak tercakup raster GSA.
+- BMKG tidak dipakai: API publiknya hanya prakiraan cuaca 3 hari tanpa radiasi. Data penyinaran
+  stasiun BMKG cocok untuk validasi, bukan untuk peta.
+
+## Stack
+
+React + Vite (TypeScript) dan MapLibre GL JS di frontend. Satu Cloudflare Worker menyajikan
+build statis dan API `/api/*` (Hono, Claude API). Metrik per request ditulis ke Workers Analytics
+Engine dan dipantau dengan Grafana (`monitoring/`).
+
+## Menjalankan lokal
+
+Butuh Node 20.19 atau lebih baru.
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173
+npm run dev        # http://localhost:5173, tanpa fitur AI
 ```
 
-Data wilayah sudah ada di repo (`public/data/*.topo.json`), jadi langsung bisa dijalankan.
-Tanpa backend, fitur AI tidak ditampilkan.
+Data wilayah sudah ada di `public/data/`, jadi tidak perlu mengunduh apa pun.
 
-### Dengan backend AI
+Dengan backend AI:
 
 ```bash
-cp .dev.vars.example .dev.vars   # isi ANTHROPIC_API_KEY (file ini gitignored)
-npm run dev:api                  # Worker + API di http://localhost:8787
-npm run dev                      # terminal lain: frontend di :5173, /api diteruskan ke :8787
-npm test                         # unit test backend
+cp .dev.vars.example .dev.vars   # isi ANTHROPIC_API_KEY
+npm run dev:api                  # build + Worker di http://localhost:8787
+npm run dev                      # terminal lain; /api diteruskan ke :8787
 ```
 
-### Memperbarui data
+`npm test` menjalankan unit test Worker, `npm run typecheck` memeriksa tipe frontend dan Worker.
 
-```bash
-npm run data:fetch     # grid NASA POWER -> data/psh-grid.json
-npm run data:gsa       # unduh paket GIS Global Solar Atlas Indonesia (±330 MB) -> .cache/gsa/raster
-npm run data:regions   # batas wilayah + rata-rata PSH -> public/data/kabupaten.topo.json, kecamatan.topo.json
-```
-
-- `data:fetch` mengambil data per kotak 10°×10° (batas API regional NASA POWER).
-- `data:gsa` mengunduh GeoTIFF GSA (GHI, PVOUT tahunan + bulanan). File ini tidak di-commit.
-  Kalau dilewati, `data:regions` tetap jalan tapi hanya menulis nilai NASA.
-- `data:regions` mengunduh batas wilayah (disimpan di `.cache/`), menyederhanakan bentuknya,
-  lalu menghitung PSH tiap wilayah sebagai rata-rata grid yang diinterpolasi bilinear di titik-titik
-  sampel di dalam poligon. Induk wilayah (kecamatan → kabupaten → provinsi) dicocokkan secara spasial.
-  Nilai GSA dihitung sebagai rata-rata piksel yang titik tengahnya ada di dalam poligon.
-  Hasilnya TopoJSON (kecamatan ±5,7 MB, ±1,65 MB terkompresi).
-
-Commit hasilnya supaya build di Cloudflare tidak perlu mengunduh apa pun.
-
-> **Batas resolusi:** grid NASA POWER berukuran 1° (±110 km), jadi nilai kecamatan yang berdekatan
-> sering mirip. Untuk perbedaan antar-kecamatan, pakai mode Global Solar Atlas (±280 m).
-> Beberapa pulau sangat kecil (mis. Kepulauan Seribu) tidak tercakup raster GSA.
-
-## Backend AI (`worker/`)
+## API
 
 | Endpoint | Fungsi |
 |---|---|
-| `POST /api/chat` | Asisten konsultasi (streaming SSE). Tool: `cari_wilayah` (data PSH NASA/GSA dari `public/data/index`) dan `hitung_plts` (kalkulator deterministik). |
-| `POST /api/explain` | Penjelasan satu wilayah (streaming SSE). |
-| `POST /api/bill` | Baca foto tagihan/struk token PLN → JSON terstruktur. Foto tidak disimpan. |
+| `POST /api/chat` | Asisten konsultasi (SSE). Tool `cari_wilayah` untuk data PSH, `hitung_plts` untuk kalkulator. |
+| `POST /api/explain` | Penjelasan satu wilayah (SSE). |
+| `POST /api/bill` | Foto tagihan atau struk token PLN → JSON. Foto tidak disimpan. |
 | `GET /api/health` | Status Worker dan apakah API key terpasang. |
 
-- **Model:** `claude-opus-5-5` (ubah lewat `CLAUDE_MODEL` di `wrangler.jsonc`), adaptive thinking,
-  effort `medium` untuk chat dan `low` untuk penjelasan/tagihan. Server-side fallback aktif
-  (`fallbacks: "default"`): kalau model menolak karena kebijakan keamanan, API otomatis mencoba model pengganti.
-- **Pengaman:** validasi input (Zod), batas 10 request/menit per IP per endpoint (binding
-  `AI_RATE_LIMITER`), batas panjang percakapan dan ukuran gambar, maksimal 6 langkah tool per pertanyaan.
-- **Biaya:** setiap pertanyaan memanggil Claude 1–3 kali. Pantau estimasinya di dashboard Grafana dan
-  pasang batas pengeluaran di Anthropic Console.
-- **Paket Workers:** paket gratis membatasi waktu CPU per request. Data wilayah sudah dipecah kecil
-  supaya ringan, tapi untuk pemakaian publik sebaiknya pakai Workers Paid.
+- Model diatur lewat `CLAUDE_MODEL` di `wrangler.jsonc` (default `claude-opus-5-5`), dengan
+  server-side fallback aktif.
+- Input divalidasi dengan Zod. Rate limit 10 request per menit per IP per endpoint, dan ada batas
+  panjang percakapan serta ukuran gambar.
+- Satu pertanyaan chat biasanya memanggil Claude 1–3 kali, maksimal 6. Pantau biayanya di Grafana
+  dan pasang batas pengeluaran di Anthropic Console. Untuk pemakaian publik, pakai Workers Paid
+  karena batas waktu CPU paket gratis.
+
+## Memperbarui data
+
+```bash
+npm run data:fetch     # grid NASA POWER -> data/psh-grid.json
+npm run data:gsa       # raster GSA Indonesia (±330 MB) -> .cache/gsa/, tidak di-commit
+npm run data:regions   # batas wilayah + rata-rata PSH -> public/data/*.topo.json
+```
+
+`data:regions` menyederhanakan batas wilayah, menghitung nilai NASA per wilayah dari grid yang
+diinterpolasi bilinear di titik-titik sampel dalam poligon, dan nilai GSA dari rata-rata piksel
+di dalam poligon. Kalau `data:gsa` dilewati, hanya nilai NASA yang ditulis. Commit hasilnya agar
+build di Cloudflare tidak perlu mengunduh data.
 
 ## Deploy ke Cloudflare
 
-`vite build` menghasilkan situs statis di `dist/`, lalu `wrangler.jsonc` menyajikan folder itu
-sebagai static assets Worker (mode single-page application). Tidak ada kode server.
+Lewat GitHub: di dashboard Cloudflare, Workers & Pages → Create → Import a repository, lalu isi
+build command `npm run build` dan deploy command `npx wrangler deploy`. Setiap push ke branch
+production akan di-deploy ke `psh-tech.<akun>.workers.dev`.
 
-### Opsi A: hubungkan repo GitHub (disarankan)
+Dari laptop:
 
-1. Dashboard Cloudflare → **Workers & Pages** → **Create** → **Import a repository** → pilih repo ini.
-2. Isi pengaturan build:
-   - Build command: `npm run build`
-   - Deploy command: `npx wrangler deploy`
-3. Simpan. Setiap push ke branch production akan otomatis di-deploy ke
-   `psh-tech.<akun>.workers.dev` (domain sendiri bisa ditambahkan di tab *Settings → Domains & Routes*).
+```bash
+npx wrangler login
+npm run deploy
+```
 
-Setelah deploy pertama, pasang API key Claude sebagai secret (sekali saja):
+Setelah deploy pertama, pasang API key sekali:
 
 ```bash
 npx wrangler secret put ANTHROPIC_API_KEY
 ```
 
-### Opsi B: deploy dari laptop
-
-```bash
-npx wrangler login
-npm run deploy       # vite build && wrangler deploy
-```
-
-`npm run preview` menyajikan hasil build secara lokal; `npm run cf:preview` menjalankannya dengan runtime Cloudflare (`wrangler dev`).
+Grafana dijalankan terpisah dengan docker compose, lihat [`monitoring/README.md`](monitoring/README.md).
 
 ## Struktur
 
 ```
-index.html                    entry HTML Vite
-src/main.tsx                  bootstrap React
-src/components/PshExplorer    state utama: level, sumber data, periode, panel
-src/components/PshMap         peta MapLibre + layer wilayah
-src/components/MonthlyChart   grafik PSH bulanan
-src/components/Calculator     kalkulator PLTS
-src/lib/psh.ts                tipe data wilayah, skala warna, pemuat TopoJSON
-src/components/AiChat        drawer asisten AI; ExplainCard: "Jelaskan dengan AI"
-src/lib/ai.ts                 klien API AI (SSE, unggah foto tagihan)
-shared/                       tipe request/event dan rumus yang dipakai frontend & Worker
-worker/src/                   Worker: routes/ (chat, explain, bill), tools, prompt, metrik
-worker/test/                  unit test (vitest)
-monitoring/                   Grafana (docker compose) + dashboard; lihat monitoring/README.md
-scripts/fetch-psh-grid.mjs    pengunduh grid NASA POWER
-scripts/fetch-gsa.mjs         pengunduh raster Global Solar Atlas
-scripts/build-regions.mjs     batas wilayah + agregasi PSH (NASA & GSA) per kabupaten/kecamatan
-data/psh-grid.json            grid NASA POWER (input build)
-public/data/*.topo.json       data wilayah yang dimuat aplikasi
-public/data/index/            indeks wilayah tanpa geometri untuk backend AI
-wrangler.jsonc                konfigurasi Cloudflare
+src/components/       UI: PshExplorer (state utama), PshMap, MonthlyChart, Calculator, AiChat, ExplainCard
+src/lib/              tipe dan pemuat data wilayah, klien API AI
+shared/               tipe dan rumus yang dipakai frontend dan Worker
+worker/src/           Worker: routes (chat, explain, bill), tools, prompt, metrik
+worker/test/          unit test (vitest)
+scripts/              pengunduh NASA POWER dan GSA, pembangun data wilayah
+data/psh-grid.json    grid NASA POWER, input build
+public/data/          TopoJSON wilayah dan indeks wilayah untuk backend AI
+monitoring/           Grafana + dashboard
 ```
 
-## Rencana berikutnya
+## Rencana
 
 - Pencarian nama kecamatan/kabupaten
-- Validasi dengan data lama penyinaran stasiun BMKG
+- Validasi dengan data penyinaran stasiun BMKG
+
+## Lisensi
+
+MIT
