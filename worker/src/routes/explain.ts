@@ -5,6 +5,7 @@ import type { ExplainRequest, OutlookRequest, StreamEvent } from "../../../share
 import { addUsage, claudeClient, fallbackParams, modelFor, usedFallback } from "../claude";
 import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
+import { complete, providerFor } from "../openai";
 import { EXPLAIN_SYSTEM, OUTLOOK_SYSTEM } from "../prompts";
 import type { RegionSummary } from "../regions";
 import { DAYS_PER_MONTH, DEFAULTS } from "../../../shared/solar";
@@ -77,11 +78,32 @@ export function outlookPayload(region: RegionSummary, req: OutlookRequest) {
   };
 }
 
-/** Streams one Claude answer about `payload` as text events. */
+/** Streams one model answer about `payload` as text events. */
 async function streamAnswer(env: Env, system: string, payload: unknown, refusal: string, m: RequestMetrics, send: Send) {
-  const client = claudeClient(env);
   const model = modelFor(env);
   m.model = model;
+  const content = JSON.stringify(payload);
+  const onText = async (text: string) => {
+    m.markFirstText();
+    await send({ type: "text", text });
+  };
+
+  if (providerFor(model) !== "anthropic") {
+    const r = await complete(
+      env,
+      model,
+      { messages: [{ role: "system", content: system }, { role: "user", content }], max_tokens: 8000 },
+      m.usage,
+      onText,
+    );
+    m.llmCalls++;
+    m.stopReason = r.finishReason;
+    if (r.finishReason === "content_filter") return refused(m, send, refusal);
+    await send({ type: "done", stopReason: m.stopReason || null });
+    return;
+  }
+
+  const client = claudeClient(env);
 
   const stream = client.beta.messages.stream({
     model,
@@ -89,26 +111,24 @@ async function streamAnswer(env: Env, system: string, payload: unknown, refusal:
     thinking: { type: "adaptive" },
     output_config: { effort: "low" },
     system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: JSON.stringify(payload) }],
+    messages: [{ role: "user", content }],
     ...fallbackParams(model),
   });
   for await (const event of stream) {
-    if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-      m.markFirstText();
-      await send({ type: "text", text: event.delta.text });
-    }
+    if (event.type === "content_block_delta" && event.delta.type === "text_delta") await onText(event.delta.text);
   }
   const message = await stream.finalMessage();
   m.llmCalls++;
   addUsage(m.usage, message.usage, model);
   m.stopReason = message.stop_reason ?? "";
   if (usedFallback(message.content)) m.fallbackUsed = true;
-  if (message.stop_reason === "refusal") {
-    m.fail("refusal");
-    await send({ type: "error", message: refusal });
-    return;
-  }
+  if (message.stop_reason === "refusal") return refused(m, send, refusal);
   await send({ type: "done", stopReason: m.stopReason || null });
+}
+
+async function refused(m: RequestMetrics, send: Send, message: string) {
+  m.fail("refusal");
+  await send({ type: "error", message });
 }
 
 export function runExplain(env: Env, region: RegionSummary, req: ExplainRequest, m: RequestMetrics, send: Send) {
