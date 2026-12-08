@@ -13,7 +13,7 @@
     "data:gsa": "node scripts/fetch-gsa.mjs",
     "data:regions": "node scripts/build-regions.mjs",
     "cf:preview": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy && wrangler pages deploy dist --project-name psh-tech --branch main"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
