@@ -60,7 +60,8 @@ type Props = {
   highlight: GeoJSON.Feature | null;
   /** Fly here whenever `key` changes. */
   focus?: { bounds: Bounds; key: string } | null;
-  /** Px of the map's right side covered by the floating panel; camera moves keep clear of it. */
+  /** Px of the map's left (info panel) and right (chat) sides covered by floating panels; camera moves keep clear of them. */
+  padLeft: number;
   padRight: number;
   /** Off = transparent fill; outlines and clicks stay. */
   showColors: boolean;
@@ -152,7 +153,7 @@ function roofData(ring: Ring, closed: boolean, cursor?: [number, number]): GeoJS
 }
 
 export default function PshMap({
-  regions, source, period, selectedId, onSelect, subdivisions, onSelectKec, highlight, focus, padRight, showColors, satellite, drawing, drawCenter, drawZoom, roof, onDrawn,
+  regions, source, period, selectedId, onSelect, subdivisions, onSelectKec, highlight, focus, padLeft, padRight, showColors, satellite, drawing, drawCenter, drawZoom, roof, onDrawn,
   onCancelDraw,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -181,8 +182,8 @@ export default function PshMap({
       // The data credits live in the map's (i) attribution; the panel prints them only in the PDF report.
       attributionControl: { compact: true, customAttribution: DATA_CREDITS },
     });
-    // Panel padding first, so the opening view fits Indonesia beside the panel rather than under it.
-    map.setPadding({ top: 0, bottom: 0, left: 0, right: padRight });
+    // Panel padding first, so the opening view fits Indonesia between the panels rather than under them.
+    map.setPadding({ top: 0, bottom: 0, left: padLeft, right: padRight });
     map.fitBounds(INDONESIA_BOUNDS, { padding: 16, animate: false });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
@@ -422,8 +423,8 @@ export default function PshMap({
 
   // fitBounds/flyTo add this padding to their own, so regions land beside the panel, not under it.
   useEffect(() => {
-    mapRef.current?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: padRight }, duration: 300 });
-  }, [padRight]);
+    mapRef.current?.easeTo({ padding: { top: 0, bottom: 0, left: padLeft, right: padRight }, duration: 300 });
+  }, [padLeft, padRight]);
 
   useEffect(() => {
     if (focus) mapRef.current?.fitBounds(focus.bounds, { padding: 60, maxZoom: 11, duration: 900 });

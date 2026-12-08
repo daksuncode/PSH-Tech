@@ -6,7 +6,11 @@ import MarkdownText from "./MarkdownText";
 
 const S = pick({
   en: {
-    searchIn: (item: string, shop: string) => `Search ${item} on ${shop}`,
+    searchIn: (item: string, shop: string) => `Search ${item} on ${shop} (opens in a new tab)`,
+    whereToBuy: "Where to buy",
+    searches: "Searches",
+    buyTip:
+      "Prices vary by seller. Compare the specs and warranty, and have a certified installer do the installation and the PLN connection (SLO).",
     suggestions: [
       "My electricity bill is Rp600k a month in Coblong, Bandung. What size system in kWp suits me?",
       "Compare PSH in Kupang and Medan for rooftop solar PV.",
@@ -31,7 +35,11 @@ const S = pick({
     disclaimer: "AI answers can be wrong. PSH figures and solar PV calculations come from this app's data and calculator.",
   },
   id: {
-    searchIn: (item: string, shop: string) => `Cari ${item} di ${shop}`,
+    searchIn: (item: string, shop: string) => `Cari ${item} di ${shop} (buka tab baru)`,
+    whereToBuy: "Tempat membeli",
+    searches: "Kata kunci",
+    buyTip:
+      "Harga beda-beda tiap penjual. Bandingkan spesifikasi dan garansinya, lalu pasang dan sambungkan ke PLN (SLO) lewat installer bersertifikat.",
     suggestions: [
       "Tagihan listrikku Rp600 ribu per bulan di Coblong, Bandung. Cocoknya berapa kWp?",
       "Bandingkan PSH Kupang dan Medan untuk PLTS atap.",
@@ -59,38 +67,74 @@ const S = pick({
 
 type Message = ChatTurn & { tools: string[]; products?: ProductSearch[]; error?: string };
 
-/** Marketplace search pages; the product's keywords are appended. */
+/** Marketplace search pages (the product's keywords are appended) and a brand colour for their dot. */
 const SHOPS = [
-  { name: "Tokopedia", url: "https://www.tokopedia.com/search?st=product&q=" },
-  { name: "Shopee", url: "https://shopee.co.id/search?keyword=" },
-  { name: "Google", url: "https://www.google.com/search?udm=28&gl=id&q=" },
+  { name: "Tokopedia", url: "https://www.tokopedia.com/search?st=product&q=", color: "#03ac0e" },
+  { name: "Shopee", url: "https://shopee.co.id/search?keyword=", color: "#ee4d2d" },
+  { name: "Google", url: "https://www.google.com/search?udm=28&gl=id&q=", color: "#4285f4" },
 ] as const;
+
+/**
+ * 24×24 line icons per kind of equipment, picked from the card's name and keywords. Panel comes last:
+ * accessories are searched as "mounting panel surya", "kabel panel surya" and so on.
+ */
+const ICONS = [
+  { match: /inverter/i, d: "M5 4h14v16H5zM8 12c1-2 2-2 3 0s2 2 3 0M8 8h8" },
+  { match: /bat(t)?er|lifepo|aki/i, d: "M6 7h12v13H6zM10 4h4v3M12 11v5M9.5 13.5h5" },
+  { match: /kabel|cable|mc4|connector|konektor/i, d: "M4 18c4 0 4-12 8-12s4 12 8 12M4 18h2M18 18h2" },
+  { match: /mount|rel|rail|bracket|rangka|clamp/i, d: "M3 9h18M3 15h18M7 9v6M17 9v6" },
+  { match: /panel|modul/i, d: "M3 6h18l-2 12H5zM4 12h16M9 6l-1 12M15 6l1 12" },
+];
+const BOX = "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8";
+
+function ProductIcon({ text }: { text: string }) {
+  const d = ICONS.find((i) => i.match.test(text))?.d ?? BOX;
+  return (
+    <span className="shop-icon" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+        <path d={d} />
+      </svg>
+    </span>
+  );
+}
 
 function ProductCards({ items }: { items: ProductSearch[] }) {
   return (
-    <ul className="shop-list">
-      {items.map((it, i) => (
-        <li key={i} className="card">
-          <div>
-            <strong>{it.nama}</strong>
-            {it.jumlah && <div className="muted small">{it.jumlah}</div>}
-          </div>
-          <div className="shop-links">
-            {SHOPS.map((s) => (
-              <a
-                key={s.name}
-                href={s.url + encodeURIComponent(it.kata_kunci)}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={S.searchIn(it.nama, s.name)}
-              >
-                {s.name}
-              </a>
-            ))}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <section className="shop" aria-label={S.whereToBuy}>
+      <h4 className="shop-title">{S.whereToBuy}</h4>
+      <ul className="shop-list">
+        {items.map((it, i) => (
+          <li key={i} className="shop-item">
+            <div className="shop-item-head">
+              <ProductIcon text={`${it.nama} ${it.kata_kunci}`} />
+              <div className="shop-name">
+                <strong>{it.nama}</strong>
+                <span className="muted small">
+                  {S.searches}: “{it.kata_kunci}”
+                </span>
+              </div>
+              {it.jumlah && <span className="shop-qty">{it.jumlah}</span>}
+            </div>
+            <div className="shop-links">
+              {SHOPS.map((s) => (
+                <a
+                  key={s.name}
+                  href={s.url + encodeURIComponent(it.kata_kunci)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={S.searchIn(it.nama, s.name)}
+                  style={{ "--brand": s.color } as React.CSSProperties}
+                >
+                  {s.name}
+                  <span aria-hidden="true">↗</span>
+                </a>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="shop-tip muted small">{S.buyTip}</p>
+    </section>
   );
 }
 

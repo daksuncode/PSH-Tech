@@ -80,24 +80,29 @@ code { font-size: 0.85em; }
 .muted { color: var(--text-muted); }
 .small { font-size: 0.85rem; }
 
-/* Full-screen map with the panel floating over its right side. */
+/* Full-screen map with the info panel floating over its left side and the AI chat, when open, over its right. */
 .layout {
   --panel-w: 400px;
-  /* Room the map controls keep clear of the open panel (panel + its 12 px margin + a gap). */
-  --panel-space: calc(var(--panel-w) + 24px);
+  --chat-w: 380px;
+  /* Room the map controls keep clear of each open panel (panel + its 12 px margin + a gap). */
+  --left-space: calc(var(--panel-w) + 24px);
+  --right-space: 0px;
+  /* Horizontal centre of the part of the map between the panels. */
+  --map-centre: calc(var(--left-space) + (100% - var(--left-space) - var(--right-space)) / 2);
   position: relative;
   height: 100dvh;
 }
-.panel-closed { --panel-space: 0px; }
+.panel-closed { --left-space: 0px; }
+.chat-open { --right-space: calc(var(--chat-w) + 24px); }
 
 .map-wrap { position: absolute; inset: 0; }
-.layout .map-wrap .maplibregl-ctrl-bottom-right { right: var(--panel-space); }
+.layout .map-wrap .maplibregl-ctrl-bottom-right { right: var(--right-space); }
 .map { position: absolute; inset: 0; }
 .map-loading { display: grid; place-items: center; color: var(--text-muted); }
 .map-status {
   position: absolute;
   top: 12px;
-  left: 50%;
+  left: var(--map-centre);
   transform: translateX(-50%);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -107,14 +112,15 @@ code { font-size: 0.85em; }
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
 }
 
-/* Panel toggle (top right), then MapLibre's zoom buttons, then "back to the selected region"; all the same 29 px look. */
+/* Panel toggle (top left, beside the info panel); MapLibre's zoom buttons, then "back to the selected region"
+   (top right, beside the chat); all the same 29 px look. */
 .layout.panel-closed > .panel { display: none; }
-.layout .map-wrap .maplibregl-ctrl-top-right { top: 39px; right: var(--panel-space); }
-.map-burger { top: 10px; z-index: 3; }
-.map-focus { top: 117px; }
+.layout .map-wrap .maplibregl-ctrl-top-right { right: var(--right-space); }
+.map-burger { top: 10px; left: calc(10px + var(--left-space)); right: auto; z-index: 3; }
+.map-focus { top: 88px; }
 .map-ctrl {
   position: absolute;
-  right: calc(10px + var(--panel-space));
+  right: calc(10px + var(--right-space));
   width: 29px;
   height: 29px;
   display: grid;
@@ -140,7 +146,7 @@ code { font-size: 0.85em; }
   font-size: 0.8rem;
   color: var(--text-muted);
   /* Opened, it wraps instead of running under the legend card (260 px + margins) on the left. */
-  max-width: calc(100vw - 300px - var(--panel-space));
+  max-width: calc(100vw - 300px - var(--left-space) - var(--right-space));
   box-sizing: border-box;
 }
 .layout .map-wrap .maplibregl-ctrl-attrib a { color: var(--text-muted); }
@@ -169,13 +175,13 @@ code { font-size: 0.85em; }
 .map-hud {
   position: absolute;
   top: 12px;
-  /* Centred on the visible map, i.e. left of the panel. */
-  left: calc((100% - var(--panel-space)) / 2);
+  /* Centred on the visible map, i.e. between the panels. */
+  left: var(--map-centre);
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 120px - var(--panel-space));
+  max-width: calc(100% - 120px - var(--left-space) - var(--right-space));
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -201,7 +207,7 @@ code { font-size: 0.85em; }
 
 .legend {
   position: absolute;
-  left: 12px;
+  left: calc(12px + var(--left-space));
   bottom: 28px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -278,7 +284,7 @@ code { font-size: 0.85em; }
   position: absolute;
   z-index: 4;
   top: 12px;
-  right: 12px;
+  left: 12px;
   bottom: 12px;
   width: var(--panel-w);
   background: var(--surface);
@@ -625,13 +631,15 @@ button.secondary {
   border: 1px solid var(--border);
   padding: 6px 12px;
 }
-/* Floating "ask the AI" button, bottom centre of the visible map, kept clear of the legend (left, 272 px). */
+/* Floating "ask the AI" button, bottom right of the map (where the chat opens), above the (i) credits button. */
 .ai-open {
   position: absolute;
   z-index: 3;
-  bottom: 28px;
-  left: max(370px, calc((100% - var(--panel-space)) / 2));
-  transform: translateX(-50%);
+  right: 12px;
+  bottom: 50px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.95rem;
   font-weight: 600;
   white-space: nowrap;
@@ -642,18 +650,69 @@ button.secondary {
   padding: 10px 20px;
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
 }
-.shop-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.shop-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.shop-links { display: flex; gap: 6px; }
-.shop-links a {
-  font-size: 0.9rem;
+/* "Where to buy" product cards in the chat. */
+.shop { margin: 12px 0 4px; }
+.shop-title {
+  margin: 0 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.shop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.shop-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shop-item-head { display: flex; align-items: flex-start; gap: 10px; }
+.shop-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   color: var(--accent);
+  background: var(--notice-bg);
+}
+.shop-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.shop-name .small { overflow-wrap: anywhere; }
+.shop-qty {
+  flex: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--notice-bg);
+}
+.shop-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.shop-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 4px 10px;
+  padding: 7px 6px;
   text-decoration: none;
+  white-space: nowrap;
 }
-.shop-links a:hover { background: var(--notice-bg); }
+.shop-links a::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); flex: none; }
+.shop-links a span { color: var(--text-muted); font-weight: 400; }
+.shop-links a:hover { border-color: var(--brand); }
+.shop-tip { margin: 8px 0 0; line-height: 1.45; }
 .ai-error { color: #d03b3b; font-size: 0.9rem; margin: 6px 0 0; }
 
 .explain-text { font-size: 0.95rem; }
@@ -668,6 +727,20 @@ button.secondary {
 .markdown th, .markdown td { border: 1px solid var(--border); padding: 3px 8px; text-align: left; }
 .markdown code { background: var(--bg); padding: 0 3px; border-radius: 3px; }
 
+/* The chat's own floating card on the right, matching the info panel. */
+.chat-panel {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: var(--chat-w);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+}
 .ai-chat {
   position: absolute;
   inset: 0;
@@ -753,15 +826,21 @@ button.secondary {
 .maplibregl-popup-content { font-size: 0.85rem; padding: 4px 8px; color: #1f1e1c; }
 
 
+/* Too narrow for map + two columns: the chat slides over the map's right side instead of taking room from it. */
+@media (max-width: 1100px) {
+  .chat-open { --right-space: 0px; }
+}
+
 @media (max-width: 760px) {
-  .ai-chat { position: fixed; z-index: 20; }
-  /* The panel is a bottom sheet here, so the right-side controls stay where they are. */
-  .layout { --panel-space: 0px; }
+  /* Full screen; its close button returns to the map. */
+  .chat-panel { position: fixed; inset: 0; z-index: 20; width: auto; border: 0; border-radius: 0; }
+  /* The panel is a bottom sheet here, so the map controls stay where they are. */
+  .layout { --left-space: 0px; --right-space: 0px; }
   .layout > .panel { --pad: 16px; top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 55dvh; }
   /* The attribution spans the full width here, so sit above it. */
   .legend { width: 250px; bottom: 40px; }
-  /* No room beside the legend: bottom right, above the bottom-sheet panel when it is open. */
-  .ai-open { left: auto; right: 12px; bottom: 40px; transform: none; }
+  /* Above the full-width credits, and above the bottom-sheet panel when it is open. */
+  .ai-open { bottom: 40px; }
   .layout:not(.panel-closed) .ai-open { bottom: calc(55dvh + 16px); }
 }
 
@@ -799,7 +878,7 @@ button.secondary {
   }
   @page { margin: 14mm; }
   body { background: #fff; font-size: 10.5pt; }
-  .map-wrap, .panel-head, .ai-open, .tabs, .kec-list, .system-picker, .ai-chat, .empty, .tooltip, button { display: none !important; }
+  .map-wrap, .panel-head, .ai-open, .tabs, .kec-list, .system-picker, .chat-panel, .ai-chat, .empty, .tooltip, button { display: none !important; }
   .layout { display: block; height: auto; }
   .layout > .panel, .layout.panel-closed > .panel { display: block; position: static; width: auto; overflow: visible; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
   .panel > * + * { margin-top: 14pt; }
