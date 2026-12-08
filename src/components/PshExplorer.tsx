@@ -199,6 +199,12 @@ export default function PshExplorer() {
   const [period, setPeriod] = useState<Period>(0);
   const [source, setSource] = useState<Source>("nasa");
   const [chatOpen, setChatOpen] = useState(false);
+  // Mounted on first open, then kept: closing slides it away (CSS) and the conversation survives.
+  const [chatMounted, setChatMounted] = useState(false);
+  const openChat = () => {
+    setChatMounted(true);
+    setChatOpen(true);
+  };
   const aiAvailable = useAiAvailable();
   // Drill-down: a kabupaten from the map, then one of its kecamatan from the list (or the map).
   const [kab, setKab] = useState<{ region: RegionProps; point: LatLon } | null>(null);
@@ -363,7 +369,7 @@ export default function PshExplorer() {
             // Match --left-space / --right-space in index.css; on phones the panel is a bottom sheet instead.
             // ponytail: no bottom padding for the phone sheet; add it if regions hide under it.
             padLeft={panelOpen && !matchMedia("(max-width: 760px)").matches ? 424 : 0}
-            padRight={chatOpen && matchMedia("(min-width: 1101px)").matches ? 404 : 0}
+            padRight={chatOpen && matchMedia("(min-width: 1201px)").matches ? 464 : 0}
             focus={focus}
             showColors={showColors}
             satellite={satellite}
@@ -416,7 +422,7 @@ export default function PshExplorer() {
           </div>
         )}
         {aiAvailable && !chatOpen && (
-          <button type="button" className="ai-open" aria-controls="chat-panel" onClick={() => setChatOpen(true)}>
+          <button type="button" className="ai-open" aria-controls="chat-panel" onClick={openChat}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
                 d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6A.5.5 0 0 1 5 19.2V16a2.5 2.5 0 0 1-1-2z"
@@ -484,8 +490,8 @@ export default function PshExplorer() {
 
       {/* Closed = hidden by CSS, not unmounted, so tabs and calculator inputs survive. */}
       {/* AI chat on the right, beside the info panel on the left, so answers can be read against the numbers. */}
-      {chatOpen && (
-        <aside className="chat-panel" id="chat-panel">
+      {chatMounted && (
+        <aside className="chat-panel" id="chat-panel" data-open={chatOpen} inert={!chatOpen}>
           <Suspense fallback={<div className="ai-chat" />}>
             <AiChat
               region={selected ? { level, id: selected.id } : null}
