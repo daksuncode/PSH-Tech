@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { SYSTEMS, type SystemType } from "../lib/psh";
+import { pick } from "../lib/i18n";
+
+const S = pick({ en: { title: "PV system type" }, id: { title: "Jenis PLTS" } });
 
 // Line icons: structure in the muted stroke, panels in the accent (.panel).
 const ICONS: Record<SystemType, ReactNode> = {
@@ -27,7 +30,7 @@ const ICONS: Record<SystemType, ReactNode> = {
 export default function SystemPicker({ value, onChange }: { value: SystemType; onChange: (t: SystemType) => void }) {
   return (
     <section className="system-picker" aria-labelledby="system-picker-title">
-      <h3 id="system-picker-title">Jenis PLTS</h3>
+      <h3 id="system-picker-title">{S.title}</h3>
       <div role="group" aria-labelledby="system-picker-title">
         {(Object.keys(SYSTEMS) as SystemType[]).map((t) => (
           <button key={t} type="button" aria-pressed={value === t} onClick={() => onChange(t)}>

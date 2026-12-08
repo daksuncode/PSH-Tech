@@ -100,3 +100,14 @@ export function hitungPlts(input: PltsInput): PltsResult {
     ],
   };
 }
+
+// ponytail: common on-grid inverter ratings (kW AC) and a 1.2 DC/AC ratio; an installer picks the exact unit.
+const INVERTER_KW = [1, 1.5, 2, 3, 3.6, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100];
+
+/** On-grid inverter rating and count for `kwp` of panels. */
+export function inverterFor(kwp: number): { kw: number; count: number } {
+  const ac = kwp / 1.2;
+  const largest = INVERTER_KW[INVERTER_KW.length - 1];
+  if (ac > largest) return { kw: largest, count: Math.ceil(ac / largest) };
+  return { kw: INVERTER_KW.find((kw) => kw >= ac)!, count: 1 };
+}

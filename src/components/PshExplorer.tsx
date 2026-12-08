@@ -11,22 +11,177 @@ import {
   regionValue,
   type Bounds, type LatLon, type Level, type Period, type RegionProps, type Regions, type Source, type SystemType,
 } from "../lib/psh";
+import { lang, locale, pick, setLang } from "../lib/i18n";
 
 // MapLibre is the heaviest dependency; load it in its own chunk.
 const PshMap = lazy(() => import("./PshMap"));
 // Chat (and its markdown renderer) loads only when the drawer is opened.
 const AiChat = lazy(() => import("./AiChat"));
 
+const S = pick({
+  en: {
+    tabs: { ringkasan: "Summary", tren: "Trend", penjelasan: "Explanation", kalkulator: "Calculator" },
+    language: "Language",
+    closePanel: "Close panel",
+    openPanel: "Open panel",
+    loadingMap: "Loading map…",
+    loadingLevelMap: (level: string) => `Loading ${level} map…`,
+    focusOn: (name: string) => `Focus on ${name}`,
+    drawArea: (area: string) => `Draw ${area}`,
+    drawCorners: (area: string) => `Click the corners of the ${area}; click the first point or double-click to finish`,
+    cancelEsc: "Cancel (Esc)",
+    redraw: "Redraw",
+    remove: "Clear",
+    pickRegionFirst: "Click a region on the map first",
+    askAi: "Ask the AI assistant",
+    legendGroup: "Map data and legend",
+    mapColors: "Map colours",
+    satellite: "Satellite imagery",
+    dataSource: "Data source",
+    period: "Period",
+    annualAverage: "Annual average",
+    diffLegend: "GSA − NASA difference (h/day)",
+    pshLegend: "Peak sun hours per day",
+    noGsaData: "No GSA data",
+    title: "Indonesia Sunshine Map",
+    subtitle: "See how much electricity solar panels can produce in your area",
+    loadError: (err: string) => `Failed to load region data: ${err}`,
+    emptyTitle: "Pick a region on the map",
+    emptyBody:
+      "Click a regency/city, then pick a district, to see how much sunshine it gets, the latest weather, and an estimate of solar panel output.",
+    reportTitle: "Solar PV Potential Technical Report",
+    reportPoint: (lat: string, lon: string) => ` · point ${lat}, ${lon}`,
+    reportSystem: "PV system type:",
+    reportMap: "Map:",
+    reportCreated: "Created",
+    hDay: "h/day",
+    noGsaRegion: "No GSA data for this region.",
+    meaningPre: "That means a 1 kWp solar panel produces about",
+    meaningPost: "of electricity per day.",
+    preparingReport: "Preparing report…",
+    reportBtn: "Technical report (PDF)",
+    pickKecIn: (name: string) => `Pick a district in ${name}`,
+    loadingKec: "Loading district list…",
+    tabsLabel: "Region details",
+    diff: "Difference",
+    monthlyHours: "Sun hours by month",
+    aiExplanation: "AI explanation",
+    explainWithAi: "Explain with AI",
+    whatIsPsh: "What are peak sun hours (PSH)?",
+    pshBody:
+      "The number of hours per day if all the day's sunlight were packed into full, strong sun. The higher it is, the more electricity solar panels produce.",
+    pshKwh: (kwh: string) => `${kwh} kWh per day from a 1 kWp panel (±2 modules).`,
+    dataFrom: "Where does the data come from?",
+    nasaDesc: ": NASA satellites, ±110 km grid cells.",
+    gsaDesc: " (World Bank): more detailed, ±280 m.",
+    diffDesc: ": red = Global Solar Atlas is higher, blue = lower.",
+    techTitle: "Technical details: data and method",
+    techPsh:
+      "Daily global horizontal irradiation (GHI) ÷ 1 kW/m² (STC irradiance). The figure equals GHI in kWh/m²/day, in units of h/day.",
+    techNasaPre: "Parameter ",
+    techNasaPost:
+      ", long-term climatology, 1° grid (±110 km). Region value = average of the grid, bilinearly interpolated at sample points inside the polygon.",
+    techGsa:
+      "ESMAP/Solargis. GHI ±280 m and PVOUT ±1 km (kWh/kWp/day). Region value = average of pixels whose centre lies inside the polygon. GSA only publishes monthly PVOUT, so monthly GHI is estimated:",
+    techGsaFormula: "monthly GHI = annual GHI × monthly PVOUT ÷ annual PVOUT",
+    techBoundsTitle: "Region boundaries",
+    techBounds:
+      "BPS via OCHA HDX COD-AB / geoBoundaries, simplified for the map. Very small islands may not be covered by the GSA raster.",
+    techProdTitle: "Output",
+    techProdFormula: "output = PSH × kWp × PR",
+    techProd: "Default PR 0.8: combined temperature, inverter, cable, soiling and mismatch losses.",
+    techPointTitle: "Point data",
+    techPoint:
+      "Trend and the 3-day power forecast use the clicked coordinates (or the centre of the district picked from the list), not the region average.",
+    creditSat: "Satellite, weather & seasonal forecasts:",
+    creditBounds: "Region boundaries: BPS via",
+    creditMap: "Map:",
+  },
+  id: {
+    tabs: { ringkasan: "Ringkasan", tren: "Tren", penjelasan: "Penjelasan", kalkulator: "Kalkulator" },
+    language: "Bahasa",
+    closePanel: "Tutup panel",
+    openPanel: "Buka panel",
+    loadingMap: "Memuat peta…",
+    loadingLevelMap: (level: string) => `Memuat peta ${level}…`,
+    focusOn: (name: string) => `Fokus ke ${name}`,
+    drawArea: (area: string) => `Gambar ${area}`,
+    drawCorners: (area: string) => `Klik sudut-sudut ${area}; klik titik pertama atau klik dua kali untuk selesai`,
+    cancelEsc: "Batal (Esc)",
+    redraw: "Gambar ulang",
+    remove: "Hapus",
+    pickRegionFirst: "Klik wilayah di peta dulu",
+    askAi: "Tanya asisten AI",
+    legendGroup: "Data peta dan legenda",
+    mapColors: "Warna peta",
+    satellite: "Citra satelit",
+    dataSource: "Sumber data",
+    period: "Periode",
+    annualAverage: "Rata-rata tahunan",
+    diffLegend: "Selisih GSA − NASA (jam/hari)",
+    pshLegend: "Jam matahari efektif per hari",
+    noGsaData: "Tidak ada data GSA",
+    title: "Peta Sinar Matahari Indonesia",
+    subtitle: "Cek berapa listrik yang bisa dihasilkan panel surya di wilayahmu",
+    loadError: (err: string) => `Gagal memuat data wilayah: ${err}`,
+    emptyTitle: "Pilih wilayah di peta",
+    emptyBody:
+      "Klik kabupaten/kota, lalu pilih kecamatannya, untuk melihat seberapa banyak sinar matahari di sana, cuaca terbaru, dan perkiraan listrik dari panel surya.",
+    reportTitle: "Laporan Teknis Potensi PLTS",
+    reportPoint: (lat: string, lon: string) => ` · titik ${lat}, ${lon}`,
+    reportSystem: "Jenis PLTS:",
+    reportMap: "Peta:",
+    reportCreated: "Dibuat",
+    hDay: "jam/hari",
+    noGsaRegion: "Tidak ada data GSA untuk wilayah ini.",
+    meaningPre: "Artinya panel surya 1 kWp menghasilkan sekitar",
+    meaningPost: "listrik per hari.",
+    preparingReport: "Menyiapkan laporan…",
+    reportBtn: "Laporan teknis (PDF)",
+    pickKecIn: (name: string) => `Pilih kecamatan di ${name}`,
+    loadingKec: "Memuat daftar kecamatan…",
+    tabsLabel: "Detail wilayah",
+    diff: "Selisih",
+    monthlyHours: "Jam matahari tiap bulan",
+    aiExplanation: "Penjelasan AI",
+    explainWithAi: "Jelaskan dengan AI",
+    whatIsPsh: "Apa itu jam matahari efektif (PSH)?",
+    pshBody:
+      "Jumlah jam per hari kalau semua sinar matahari dipadatkan jadi terik penuh. Makin tinggi, makin banyak listrik dari panel surya.",
+    pshKwh: (kwh: string) => `${kwh} kWh per hari dari panel 1 kWp (±2 keping).`,
+    dataFrom: "Dari mana datanya?",
+    nasaDesc: ": satelit NASA, petak ±110 km.",
+    gsaDesc: " (Bank Dunia): lebih detail, ±280 m.",
+    diffDesc: ": merah = Global Solar Atlas lebih tinggi, biru = lebih rendah.",
+    techTitle: "Detail teknis: data dan cara hitung",
+    techPsh:
+      "Iradiasi global horizontal (GHI) harian ÷ 1 kW/m² (iradiansi STC). Angkanya sama dengan GHI dalam kWh/m²/hari, satuannya jam/hari.",
+    techNasaPre: "Parameter ",
+    techNasaPost:
+      ", klimatologi jangka panjang, grid 1° (±110 km). Nilai wilayah = rata-rata grid yang diinterpolasi bilinear di titik-titik sampel di dalam poligon.",
+    techGsa:
+      "ESMAP/Solargis. GHI ±280 m dan PVOUT ±1 km (kWh/kWp/hari). Nilai wilayah = rata-rata piksel yang titik tengahnya di dalam poligon. GSA hanya menerbitkan PVOUT bulanan, jadi GHI bulanan diestimasi:",
+    techGsaFormula: "GHI bulan = GHI tahunan × PVOUT bulan ÷ PVOUT tahunan",
+    techBoundsTitle: "Batas wilayah",
+    techBounds:
+      "BPS lewat OCHA HDX COD-AB / geoBoundaries, disederhanakan untuk peta. Pulau sangat kecil bisa tidak tercakup raster GSA.",
+    techProdTitle: "Produksi",
+    techProdFormula: "produksi = PSH × kWp × PR",
+    techProd: "PR bawaan 0,8: gabungan rugi suhu, inverter, kabel, debu, dan mismatch.",
+    techPointTitle: "Data titik",
+    techPoint:
+      "Tren dan Perkiraan listrik 3 hari memakai koordinat yang diklik (atau titik tengah kecamatan yang dipilih dari daftar), bukan rata-rata wilayah.",
+    creditSat: "Satelit, prakiraan cuaca & musiman:",
+    creditBounds: "Batas wilayah: BPS via",
+    creditMap: "Peta:",
+  },
+});
+
 const SOURCES: Source[] = ["nasa", "gsa", "diff"];
-const TABS = [
-  { id: "ringkasan", label: "Ringkasan" },
-  { id: "tren", label: "Tren" },
-  { id: "penjelasan", label: "Penjelasan" },
-  { id: "kalkulator", label: "Kalkulator" },
-] as const;
+const TABS = (["ringkasan", "tren", "penjelasan", "kalkulator"] as const).map((id) => ({ id, label: S.tabs[id] }));
 type Tab = (typeof TABS)[number]["id"];
 const fmt = (v: number, digits = 2) =>
-  v.toLocaleString("id-ID", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  v.toLocaleString(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
 /** A 3×2 grid of PV cells. */
 const PanelIcon = () => (
@@ -186,12 +341,12 @@ export default function PshExplorer() {
     <div className={panelOpen ? "layout" : "layout panel-closed"}>
       <div className="map-wrap">
         <button type="button" className="map-ctrl map-burger" onClick={() => setPanelOpen(!panelOpen)}
-          aria-expanded={panelOpen} aria-controls="side-panel" title={panelOpen ? "Tutup panel" : "Buka panel"}>
+          aria-expanded={panelOpen} aria-controls="side-panel" title={panelOpen ? S.closePanel : S.openPanel}>
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
             <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
         </button>
-        <Suspense fallback={<div className="map map-loading">Memuat peta…</div>}>
+        <Suspense fallback={<div className="map map-loading">{S.loadingMap}</div>}>
           <PshMap
             regions={regions}
             source={source}
@@ -212,7 +367,7 @@ export default function PshExplorer() {
             satellite={satellite}
             drawing={drawing}
             drawCenter={point}
-            drawZoom={SYSTEMS[system].areaLabel === "lahan" ? 16 : 18}
+            drawZoom={SYSTEMS[system].onRoof ? 18 : 16}
             roof={roof}
             onDrawn={(ring) => {
               setRoof(ring);
@@ -221,10 +376,10 @@ export default function PshExplorer() {
             onCancelDraw={() => setDrawing(false)}
           />
         </Suspense>
-        {!regions && !loadError && <div className="map-status">Memuat peta {LEVEL_LABEL.kabupaten.toLowerCase()}…</div>}
+        {!regions && !loadError && <div className="map-status">{S.loadingLevelMap(LEVEL_LABEL.kabupaten.toLowerCase())}</div>}
         {selected && (
           <button type="button" className="map-ctrl map-focus" onClick={refocus}
-            title={`Fokus ke ${regionName(selected)}`} aria-label={`Fokus ke ${regionName(selected)}`}>
+            title={S.focusOn(regionName(selected))} aria-label={S.focusOn(regionName(selected))}>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
               <circle cx="9" cy="9" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
               <circle cx="9" cy="9" r="1.6" fill="currentColor" />
@@ -233,11 +388,11 @@ export default function PshExplorer() {
           </button>
         )}
         {regions && (
-          <div className="map-hud" role="group" aria-label={`Gambar ${SYSTEMS[system].areaLabel}`}>
+          <div className="map-hud" role="group" aria-label={S.drawArea(SYSTEMS[system].areaLabel)}>
             {drawing ? (
               <>
-                <span>Klik sudut-sudut {SYSTEMS[system].areaLabel}; klik titik pertama atau klik dua kali untuk selesai</span>
-                <button type="button" onClick={() => setDrawing(false)}>Batal (Esc)</button>
+                <span>{S.drawCorners(SYSTEMS[system].areaLabel)}</span>
+                <button type="button" onClick={() => setDrawing(false)}>{S.cancelEsc}</button>
               </>
             ) : roof ? (
               <>
@@ -245,31 +400,44 @@ export default function PshExplorer() {
                 {/* Panel count depends on the roof type picked in the calculator, so it lives there. */}
                 <span>
                   {SYSTEMS[system].areaLabel[0].toUpperCase() + SYSTEMS[system].areaLabel.slice(1)}{" "}
-                  <strong>±{Math.round(ringAreaM2(roof)).toLocaleString("id-ID")} m²</strong>
+                  <strong>±{Math.round(ringAreaM2(roof)).toLocaleString(locale)} m²</strong>
                 </span>
-                <button type="button" onClick={() => setDrawing(true)}>Gambar ulang</button>
-                <button type="button" onClick={() => setRoof(null)}>Hapus</button>
+                <button type="button" onClick={() => setDrawing(true)}>{S.redraw}</button>
+                <button type="button" onClick={() => setRoof(null)}>{S.remove}</button>
               </>
             ) : (
               <button type="button" className="map-hud-main" disabled={!point} onClick={() => setDrawing(true)}
-                title={point ? undefined : "Klik wilayah di peta dulu"}>
-                <PanelIcon /> Gambar {SYSTEMS[system].areaLabel}
+                title={point ? undefined : S.pickRegionFirst}>
+                <PanelIcon /> {S.drawArea(SYSTEMS[system].areaLabel)}
               </button>
             )}
           </div>
         )}
-        <div className="legend" role="group" aria-label="Data peta dan legenda">
+        {aiAvailable && !(chatOpen && panelOpen) && (
+          <button
+            type="button"
+            className="ai-open"
+            aria-controls="side-panel"
+            onClick={() => {
+              setChatOpen(true);
+              setPanelOpen(true);
+            }}
+          >
+            {S.askAi}
+          </button>
+        )}
+        <div className="legend" role="group" aria-label={S.legendGroup}>
           <label className="legend-toggle">
-            <span>Warna peta</span>
+            <span>{S.mapColors}</span>
             <input type="checkbox" role="switch" checked={showColors} onChange={(e) => setShowColors(e.target.checked)} />
           </label>
           <label className="legend-toggle">
-            <span>Citra satelit</span>
+            <span>{S.satellite}</span>
             <input type="checkbox" role="switch" checked={satellite} onChange={(e) => setSatellite(e.target.checked)} />
           </label>
           <div className="legend-controls">
             <label>
-              Sumber data
+              {S.dataSource}
               <select value={source} onChange={(e) => setSource(e.target.value as Source)}>
                 {SOURCES.map((s) => (
                   <option key={s} value={s} disabled={s !== "nasa" && !gsaAvailable}>
@@ -279,9 +447,9 @@ export default function PshExplorer() {
               </select>
             </label>
             <label>
-              Periode
+              {S.period}
               <select value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
-                <option value={0}>Rata-rata tahunan</option>
+                <option value={0}>{S.annualAverage}</option>
                 {MONTHS.map((m, i) => (
                   <option key={m} value={i + 1}>{m}</option>
                 ))}
@@ -291,7 +459,7 @@ export default function PshExplorer() {
           {showColors && (
             <>
               <span className="legend-title">
-                {source === "diff" ? "Selisih GSA − NASA (jam/hari)" : "Jam matahari efektif per hari"}
+                {source === "diff" ? S.diffLegend : S.pshLegend}
               </span>
               <div className="legend-ramp">
                 {ramp.map(([stop, color]) => (
@@ -305,7 +473,7 @@ export default function PshExplorer() {
               </div>
               {source !== "nasa" && (
                 <div className="legend-nodata">
-                  <i style={{ background: NO_DATA_COLOR }} /> Tidak ada data GSA
+                  <i style={{ background: NO_DATA_COLOR }} /> {S.noGsaData}
                 </div>
               )}
             </>
@@ -327,39 +495,34 @@ export default function PshExplorer() {
         <header className="panel-head">
           <img src="/favicon.svg" alt="" width={36} height={36} />
           <div>
-            <h1>Peta Sinar Matahari Indonesia</h1>
-            <p className="muted small">Cek berapa listrik yang bisa dihasilkan panel surya di wilayahmu</p>
+            <h1>{S.title}</h1>
+            <p className="muted small">{S.subtitle}</p>
+          </div>
+          <div className="lang-switch" role="group" aria-label={S.language}>
+            <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>EN</button>
+            <button type="button" aria-pressed={lang === "id"} onClick={() => setLang("id")}>ID</button>
           </div>
         </header>
-        {aiAvailable && (
-          <button type="button" className="ai-open" onClick={() => setChatOpen(true)}>
-            Tanya asisten AI
-          </button>
-        )}
-
-        {loadError && <p className="notice">Gagal memuat data wilayah: {loadError}</p>}
+        {loadError && <p className="notice">{S.loadError(loadError)}</p>}
 
         {!selected && !loadError && (
           <div className="empty">
-            <strong>Pilih wilayah di peta</strong>
-            <p className="muted small">
-              Klik kabupaten/kota, lalu pilih kecamatannya, untuk melihat seberapa banyak sinar matahari
-              di sana, cuaca terbaru, dan perkiraan listrik dari panel surya.
-            </p>
+            <strong>{S.emptyTitle}</strong>
+            <p className="muted small">{S.emptyBody}</p>
           </div>
         )}
         {selected && nasa && calcData && (
           <>
             <header className="print-only report-head">
-              <h1>Laporan Teknis Potensi PLTS</h1>
+              <h1>{S.reportTitle}</h1>
               <p>
                 {regionName(selected)}, {regionParents(selected)} ({LEVEL_LABEL[level]})
-                {point && ` · titik ${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}`}
+                {point && S.reportPoint(point.lat.toFixed(4), point.lon.toFixed(4))}
               </p>
               <p>
-                Jenis PLTS: {SYSTEMS[system].label} · Peta: {SOURCE_LABEL[source]},{" "}
-                {periodLabel(period).toLowerCase()} · Dibuat{" "}
-                {new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}
+                {S.reportSystem} {SYSTEMS[system].label} · {S.reportMap} {SOURCE_LABEL[source]},{" "}
+                {periodLabel(period).toLowerCase()} · {S.reportCreated}{" "}
+                {new Date().toLocaleString(locale, { dateStyle: "long", timeStyle: "short" })}
               </p>
             </header>
             {kec && kab && (
@@ -372,31 +535,30 @@ export default function PshExplorer() {
               <span className="muted small">{regionParents(selected)}</span>
               <span className="hero-value">
                 {value === null ? "—" : source === "diff" ? formatSigned(value) : value.toFixed(2)}
-                <small> jam/hari</small>
+                <small> {S.hDay}</small>
               </span>
               <span className="chip">
                 {SOURCE_LABEL[source]} · {periodLabel(period)}
               </span>
-              {value === null && <span className="muted small">Tidak ada data GSA untuk wilayah ini.</span>}
+              {value === null && <span className="muted small">{S.noGsaRegion}</span>}
               {value !== null && source !== "diff" && (
                 <span className="hero-meaning">
-                  Artinya panel surya 1 kWp menghasilkan sekitar <strong>{fmt(value * 0.8, 1)} kWh</strong> listrik
-                  per hari.
+                  {S.meaningPre} <strong>{fmt(value * 0.8, 1)} kWh</strong> {S.meaningPost}
                 </span>
               )}
               <button type="button" className="secondary report-btn" disabled={preparing} onClick={() => void printReport()}>
-                {preparing ? "Menyiapkan laporan…" : "Laporan teknis (PDF)"}
+                {preparing ? S.preparingReport : S.reportBtn}
               </button>
             </section>
 
             {kab && (
               <details className="accordion kec-list" open={kecListOpen} onToggle={(e) => setKecListOpen(e.currentTarget.open)}>
                 <summary>
-                  Pilih kecamatan di {regionName(kab.region)}
+                  {S.pickKecIn(regionName(kab.region))}
                   {kecamatan && ` (${kecamatan.length})`}
                 </summary>
                 {!kecamatan ? (
-                  <p className="muted small">Memuat daftar kecamatan…</p>
+                  <p className="muted small">{S.loadingKec}</p>
                 ) : (
                   <ul>
                     {kecamatan.map((f) => {
@@ -423,7 +585,7 @@ export default function PshExplorer() {
 
             <SystemPicker value={system} onChange={setSystem} />
 
-            <div className="tabs" role="tablist" aria-label="Detail wilayah" onKeyDown={onTabKey}>
+            <div className="tabs" role="tablist" aria-label={S.tabsLabel} onKeyDown={onTabKey}>
               {TABS.map((t) => (
                 <button
                   key={t.id}
@@ -442,7 +604,7 @@ export default function PshExplorer() {
 
             {/* Panels stay mounted so a streamed AI explanation and calculator inputs survive tab switches. */}
             <div className="tab-panel" role="tabpanel" id="panel-ringkasan" aria-labelledby="tab-ringkasan" hidden={tab !== "ringkasan"}>
-              <h2 className="print-only">Ringkasan</h2>
+              <h2 className="print-only">{S.tabs.ringkasan}</h2>
               {gsa && (
                 <dl className="stats compare">
                   <div>
@@ -454,7 +616,7 @@ export default function PshExplorer() {
                     <dd>{periodValue(gsa, period).toFixed(2)}</dd>
                   </div>
                   <div>
-                    <dt>Selisih</dt>
+                    <dt>{S.diff}</dt>
                     <dd>
                       {formatSigned(periodValue(gsa, period) - periodValue(nasa, period))}
                       <small>
@@ -468,13 +630,13 @@ export default function PshExplorer() {
                 </dl>
               )}
               <section>
-                <h3>Jam matahari tiap bulan</h3>
+                <h3>{S.monthlyHours}</h3>
                 <MonthlyChart series={series} period={period} />
               </section>
             </div>
 
             <div className="tab-panel" role="tabpanel" id="panel-tren" aria-labelledby="tab-tren" hidden={tab !== "tren"}>
-              <h2 className="print-only">Tren</h2>
+              <h2 className="print-only">{S.tabs.tren}</h2>
               {trendOpened && point && (
                 <SunTrend
                   point={point}
@@ -488,86 +650,71 @@ export default function PshExplorer() {
             </div>
 
             <div className="tab-panel" role="tabpanel" id="panel-penjelasan" aria-labelledby="tab-penjelasan" hidden={tab !== "penjelasan"}>
-              <h2 className="print-only">Penjelasan</h2>
+              <h2 className="print-only">{S.tabs.penjelasan}</h2>
               {aiAvailable && (
                 <section className="card">
-                  <h3>Penjelasan AI</h3>
+                  <h3>{S.aiExplanation}</h3>
                   <ExplainCard
                     path="explain"
                     body={{ region: { level, id: selected.id }, source, period }}
                     resetKey={`${level}:${selected.id}:${source}:${period}`}
-                    label="Jelaskan dengan AI"
+                    label={S.explainWithAi}
                   />
                 </section>
               )}
               <details className="accordion" open>
-                <summary>Apa itu jam matahari efektif (PSH)?</summary>
+                <summary>{S.whatIsPsh}</summary>
                 <div className="accordion-body">
+                  <p>{S.pshBody}</p>
                   <p>
-                    Jumlah jam per hari kalau semua sinar matahari dipadatkan jadi terik penuh. Makin tinggi,
-                    makin banyak listrik dari panel surya.
-                  </p>
-                  <p>
-                    {regionName(selected)}: <strong>{fmt(calcData.annual)} jam/hari</strong> ≈{" "}
-                    {fmt(calcData.annual * 0.8, 1)} kWh per hari dari panel 1 kWp (±2 keping).
+                    {regionName(selected)}: <strong>{fmt(calcData.annual)} {S.hDay}</strong> ≈{" "}
+                    {S.pshKwh(fmt(calcData.annual * 0.8, 1))}
                   </p>
                 </div>
               </details>
               <details className="accordion">
-                <summary>Dari mana datanya?</summary>
+                <summary>{S.dataFrom}</summary>
                 <ul className="accordion-body plain-list">
                   <li>
-                    <strong>NASA POWER</strong>: satelit NASA, petak ±110 km.
+                    <strong>NASA POWER</strong>{S.nasaDesc}
                   </li>
                   <li>
-                    <strong>Global Solar Atlas</strong> (Bank Dunia): lebih detail, ±280 m.
+                    <strong>Global Solar Atlas</strong>{S.gsaDesc}
                   </li>
                   <li>
-                    <strong>Selisih</strong>: merah = Global Solar Atlas lebih tinggi, biru = lebih rendah.
+                    <strong>{S.diff}</strong>{S.diffDesc}
                   </li>
                 </ul>
               </details>
               <div className="print-only tech">
-                <h4>Detail teknis: data dan cara hitung</h4>
+                <h4>{S.techTitle}</h4>
                 <dl>
                   <dt>PSH</dt>
-                  <dd>
-                    Iradiasi global horizontal (GHI) harian ÷ 1 kW/m² (iradiansi STC). Angkanya sama dengan GHI dalam
-                    kWh/m²/hari, satuannya jam/hari.
-                  </dd>
+                  <dd>{S.techPsh}</dd>
                   <dt>NASA POWER</dt>
                   <dd>
-                    Parameter <code>ALLSKY_SFC_SW_DWN</code>, klimatologi jangka panjang, grid 1° (±110 km). Nilai
-                    wilayah = rata-rata grid yang diinterpolasi bilinear di titik-titik sampel di dalam poligon.
+                    {S.techNasaPre}<code>ALLSKY_SFC_SW_DWN</code>{S.techNasaPost}
                   </dd>
                   <dt>Global Solar Atlas 2.0</dt>
                   <dd>
-                    ESMAP/Solargis. GHI ±280 m dan PVOUT ±1 km (kWh/kWp/hari). Nilai wilayah = rata-rata piksel yang
-                    titik tengahnya di dalam poligon. GSA hanya menerbitkan PVOUT bulanan, jadi GHI bulanan
-                    diestimasi:
-                    <span className="formula">GHI bulan = GHI tahunan × PVOUT bulan ÷ PVOUT tahunan</span>
+                    {S.techGsa}
+                    <span className="formula">{S.techGsaFormula}</span>
                   </dd>
-                  <dt>Batas wilayah</dt>
+                  <dt>{S.techBoundsTitle}</dt>
+                  <dd>{S.techBounds}</dd>
+                  <dt>{S.techProdTitle}</dt>
                   <dd>
-                    BPS lewat OCHA HDX COD-AB / geoBoundaries, disederhanakan untuk peta. Pulau sangat kecil bisa
-                    tidak tercakup raster GSA.
+                    <span className="formula">{S.techProdFormula}</span>
+                    {S.techProd}
                   </dd>
-                  <dt>Produksi</dt>
-                  <dd>
-                    <span className="formula">produksi = PSH × kWp × PR</span>
-                    PR bawaan 0,8: gabungan rugi suhu, inverter, kabel, debu, dan mismatch.
-                  </dd>
-                  <dt>Data titik</dt>
-                  <dd>
-                    Tren dan Perkiraan listrik 3 hari memakai koordinat yang diklik (atau titik tengah kecamatan
-                    yang dipilih dari daftar), bukan rata-rata wilayah.
-                  </dd>
+                  <dt>{S.techPointTitle}</dt>
+                  <dd>{S.techPoint}</dd>
                 </dl>
               </div>
             </div>
 
             <div className="tab-panel" role="tabpanel" id="panel-kalkulator" aria-labelledby="tab-kalkulator" hidden={tab !== "kalkulator"}>
-              <h2 className="print-only">Kalkulator</h2>
+              <h2 className="print-only">{S.tabs.kalkulator}</h2>
               <Calculator
                 key={system}
                 system={system}
@@ -588,14 +735,14 @@ export default function PshExplorer() {
           {" · "}
           <a href="https://globalsolaratlas.info" target="_blank" rel="noreferrer">Global Solar Atlas 2.0</a>
           {" "}© 2019 Solargis (CC BY 4.0)
-          {" · "}Satelit, prakiraan cuaca & musiman: <a href="https://open-meteo.com" target="_blank" rel="noreferrer">Open-Meteo</a>
+          {" · "}{S.creditSat} <a href="https://open-meteo.com" target="_blank" rel="noreferrer">Open-Meteo</a>
           {" "}(CC BY 4.0), Himawari-9 JMA/JAXA, ECMWF SEAS5
-          {" · "}Batas wilayah: BPS via{" "}
+          {" · "}{S.creditBounds}{" "}
           <a href="https://data.humdata.org/dataset/cod-ab-idn" target="_blank" rel="noreferrer">OCHA HDX</a>
           {" / "}
           <a href="https://www.geoboundaries.org" target="_blank" rel="noreferrer">geoBoundaries</a>
           {" "}(CC BY 3.0 IGO)
-          {" · "}Peta: <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>{" "}
+          {" · "}{S.creditMap} <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>{" "}
           © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>
         </footer>
       </aside>

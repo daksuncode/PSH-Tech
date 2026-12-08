@@ -8,6 +8,8 @@ System output follows from it: `PSH × kWp × performance ratio`.
 
 ## Features
 
+- English (default) or Indonesian, switched with EN/ID in the panel header. AI answers and API
+  error messages follow the chosen language (sent as `Accept-Language`).
 - PSH map by regency/city (land only), as an annual average or per month. Click a regency/city
   to list its districts in the side panel; picking a district zooms the map to it.
 - Floating card at the bottom left: data source (NASA POWER, Global Solar Atlas, or the
