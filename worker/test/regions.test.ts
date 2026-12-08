@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { gsaMonthlyEstimate } from "../../shared/gsa";
 import { coreName, getRegion, regionLabel, searchRegions } from "../src/regions";
 import { runTool } from "../src/tools";
+import { planProducts } from "../src/routes/chat";
 import { testEnv } from "./helpers";
 
 const env = testEnv();
@@ -100,5 +101,17 @@ describe("runTool", () => {
     const body = JSON.parse((await runTool(env, "hitung_plts", { psh: 4.5, kapasitas_kwp: 3.3 })).content);
     expect(body.inverter_on_grid_kw).toBe(3);
     expect(body.jumlah_inverter).toBe(1);
+  });
+});
+
+describe("planProducts", () => {
+  it("builds panel, inverter and mounting cards from a sizing, in the UI language", () => {
+    const plan = { jumlah_panel: 12, inverter_on_grid_kw: 3.6, jumlah_inverter: 1, wp: 550 };
+    const en = planProducts(plan, "en");
+    expect(en.map((p) => p.nama)).toEqual(["Solar panel 550 Wp", "On-grid inverter 3.6 kW", "Roof mounting rails & clamps"]);
+    expect(en[0].jumlah).toBe("12 panels");
+    const id = planProducts(plan, "id");
+    expect(id[1].nama).toBe("Inverter on-grid 3,6 kW");
+    expect(id.map((p) => p.kata_kunci)).toEqual(["panel surya 550wp", "inverter on grid 3.6 kw", "mounting panel surya atap"]);
   });
 });
