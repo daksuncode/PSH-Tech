@@ -37,14 +37,29 @@ export function fallbackParams(model: string): {
 }
 
 // USD per million tokens: input, output, cache read, cache write (5 min TTL).
-// Estimates for the dashboard only; the Anthropic Console is the bill.
+// Estimates for the dashboard only; the provider's console is the bill.
 const PRICES: Record<string, [number, number, number, number]> = {
   "claude-opus-5-5": [4, 20, 0.2, 5],
   "claude-sonnet-5-5": [2, 10, 0.2, 2.5],
   "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125],
   "claude-opus-5": [5, 25, 0.5, 6.25],
   "claude-opus-4-8": [5, 25, 0.5, 6.25],
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1017": [0.3, 1.2, 0.006, 0],
 };
+
+/** Workers AI neurons per million tokens: uncached input, cached input, output (pricing page). */
+const NEURONS_PER_M: Record<string, [number, number, number]> = {
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1017": [27_273, 545, 109_091],
+};
+
+/** Models counted against the daily Workers AI budget (budget.ts). */
+export const isMetered = (model: string) => model in NEURONS_PER_M;
+
+export function neuronsFor(model: string, u: UsageTotals): number {
+  const rate = NEURONS_PER_M[model];
+  if (!rate) return 0;
+  return (u.input * rate[0] + u.cacheRead * rate[1] + u.output * rate[2]) / 1e6;
+}
 
 export type UsageTotals = {
   input: number;

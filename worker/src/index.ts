@@ -6,6 +6,7 @@ import { streamSSE } from "hono/streaming";
 import type { StreamEvent } from "../../shared/protocol";
 import { modelFor } from "./claude";
 import type { Env } from "./env";
+import { spend, withinBudget } from "./budget";
 import { classifyError } from "./errors";
 import { type Lang, langOf, tr } from "./i18n";
 import { RequestMetrics, type Route } from "./metrics";
@@ -47,6 +48,21 @@ const rateLimit = (route: Route) => async (c: Ctx, next: Next) => {
   await next();
 };
 
+/** Stops AI routes once today's Workers AI budget is used up (budget.ts). */
+const dailyBudget = (route: Route) => async (c: Ctx, next: Next) => {
+  if (!(await withinBudget(c.env, modelFor(c.env)))) {
+    const m = RequestMetrics.fromRequest(route, c.req.raw);
+    m.fail("over_budget", undefined, 503);
+    m.record(c.env);
+    const error = tr(langFor(c), {
+      en: "Today's AI quota is used up. It resets at 07:00 WIB (00:00 UTC); the map and calculator still work.",
+      id: "Kuota AI hari ini sudah habis. Kuota diatur ulang pukul 07.00 WIB; peta dan kalkulator tetap bisa dipakai.",
+    });
+    return c.json({ error }, 503);
+  }
+  await next();
+};
+
 /** Streams events from `run`; errors become an error event, metrics are always recorded. */
 function sse(c: Ctx, m: RequestMetrics, run: (send: (e: StreamEvent) => Promise<void>, lang: Lang) => Promise<void>) {
   const lang = langFor(c);
@@ -61,6 +77,7 @@ function sse(c: Ctx, m: RequestMetrics, run: (send: (e: StreamEvent) => Promise<
       await send({ type: "error", message: e.message }).catch(() => {});
     } finally {
       m.record(c.env);
+      await spend(c.env, m.model, m.usage);
     }
   });
 }
@@ -72,14 +89,14 @@ app.get("/api/health", (c) => {
   return c.json({ ok: true, ai: Boolean(apiKeyFor(c.env, model)), model });
 });
 
-app.post("/api/chat", rateLimit("chat"), async (c) => {
+app.post("/api/chat", rateLimit("chat"), dailyBudget("chat"), async (c) => {
   const m = RequestMetrics.fromRequest("chat", c.req.raw);
   const parsed = ChatRequestSchema.safeParse(await readJson(c));
   if (!parsed.success) return badRequest(c, m, firstIssue(parsed.error));
   return sse(c, m, (send, lang) => runChat(c.env, parsed.data, m, send, lang));
 });
 
-app.post("/api/explain", rateLimit("explain"), async (c) => {
+app.post("/api/explain", rateLimit("explain"), dailyBudget("explain"), async (c) => {
   const m = RequestMetrics.fromRequest("explain", c.req.raw);
   const parsed = ExplainRequestSchema.safeParse(await readJson(c));
   if (!parsed.success) return badRequest(c, m, firstIssue(parsed.error));
@@ -88,7 +105,7 @@ app.post("/api/explain", rateLimit("explain"), async (c) => {
   return sse(c, m, (send, lang) => runExplain(c.env, region, parsed.data, m, send, lang));
 });
 
-app.post("/api/outlook", rateLimit("outlook"), async (c) => {
+app.post("/api/outlook", rateLimit("outlook"), dailyBudget("outlook"), async (c) => {
   const m = RequestMetrics.fromRequest("outlook", c.req.raw);
   const parsed = OutlookRequestSchema.safeParse(await readJson(c));
   if (!parsed.success) return badRequest(c, m, firstIssue(parsed.error));
@@ -97,7 +114,7 @@ app.post("/api/outlook", rateLimit("outlook"), async (c) => {
   return sse(c, m, (send, lang) => runOutlook(c.env, region, parsed.data, m, send, lang));
 });
 
-app.post("/api/bill", rateLimit("bill"), async (c) => {
+app.post("/api/bill", rateLimit("bill"), dailyBudget("bill"), async (c) => {
   const m = RequestMetrics.fromRequest("bill", c.req.raw);
   const parsed = BillRequestSchema.safeParse(await readJson(c));
   if (!parsed.success) return badRequest(c, m, firstIssue(parsed.error));
@@ -112,6 +129,7 @@ app.post("/api/bill", rateLimit("bill"), async (c) => {
     return c.json({ error: e.message }, e.status as 500 | 502 | 503);
   } finally {
     m.record(c.env);
+    await spend(c.env, m.model, m.usage);
   }
 });
 
@@ -126,3 +144,4 @@ app.all("/api/*", (c) => {
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default app;
+export { AiBudget } from "./budget";

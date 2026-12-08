@@ -1,4 +1,10 @@
 export interface Env {
+  /** Workers AI, for "@cf/…" models. */
+  AI?: Ai;
+  /** Today's Workers AI neuron total (budget.ts). */
+  AI_BUDGET?: DurableObjectNamespace<import("./budget").AiBudget>;
+  /** Neurons per UTC day the app may use on Workers AI; default 9,000 of the 10,000 free. */
+  AI_DAILY_NEURONS?: string;
   /** Static assets (the built app in dist/), also used to read data/index/*.json. */
   ASSETS: Fetcher;
   /** Workers Analytics Engine dataset with one data point per API request. */
