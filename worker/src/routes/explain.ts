@@ -4,6 +4,7 @@ import type { ExplainRequest, StreamEvent } from "../../../shared/protocol";
 import { addUsage, claudeClient, fallbackParams, modelFor, usedFallback } from "../claude";
 import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
+import { complete, providerFor } from "../openai";
 import { EXPLAIN_SYSTEM } from "../prompts";
 import type { RegionSummary } from "../regions";
 import { DAYS_PER_MONTH, DEFAULTS } from "../solar";
@@ -38,10 +39,31 @@ export async function runExplain(
   m: RequestMetrics,
   send: Send,
 ): Promise<void> {
-  const client = claudeClient(env);
   const model = modelFor(env);
   m.model = model;
   m.level = req.region.level;
+  const payload = JSON.stringify(explainPayload(region, req));
+  const onText = async (text: string) => {
+    m.markFirstText();
+    await send({ type: "text", text });
+  };
+
+  if (providerFor(model) !== "anthropic") {
+    const r = await complete(
+      env,
+      model,
+      { messages: [{ role: "system", content: EXPLAIN_SYSTEM }, { role: "user", content: payload }], max_tokens: 8000 },
+      m.usage,
+      onText,
+    );
+    m.llmCalls++;
+    m.stopReason = r.finishReason;
+    if (r.finishReason === "content_filter") return refused(m, send);
+    await send({ type: "done", stopReason: m.stopReason || null });
+    return;
+  }
+
+  const client = claudeClient(env);
 
   const stream = client.beta.messages.stream({
     model,
@@ -49,24 +71,22 @@ export async function runExplain(
     thinking: { type: "adaptive" },
     output_config: { effort: "low" },
     system: [{ type: "text", text: EXPLAIN_SYSTEM, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: JSON.stringify(explainPayload(region, req)) }],
+    messages: [{ role: "user", content: payload }],
     ...fallbackParams(model),
   });
   for await (const event of stream) {
-    if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-      m.markFirstText();
-      await send({ type: "text", text: event.delta.text });
-    }
+    if (event.type === "content_block_delta" && event.delta.type === "text_delta") await onText(event.delta.text);
   }
   const message = await stream.finalMessage();
   m.llmCalls++;
   addUsage(m.usage, message.usage, model);
   m.stopReason = message.stop_reason ?? "";
   if (usedFallback(message.content)) m.fallbackUsed = true;
-  if (message.stop_reason === "refusal") {
-    m.fail("refusal");
-    await send({ type: "error", message: "Penjelasan untuk wilayah ini tidak tersedia." });
-    return;
-  }
+  if (message.stop_reason === "refusal") return refused(m, send);
   await send({ type: "done", stopReason: m.stopReason || null });
+}
+
+async function refused(m: RequestMetrics, send: Send) {
+  m.fail("refusal");
+  await send({ type: "error", message: "Penjelasan untuk wilayah ini tidak tersedia." });
 }

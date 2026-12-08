@@ -15,12 +15,12 @@
     "to": "now"
   },
   "refresh": "1m",
-  "description": "Metrik per request dari Worker PSH-Tech (Workers Analytics Engine, dataset psh_api_metrics). Skema kolom: worker/src/metrics.ts.",
+  "description": "Per-request metrics from the PSH-Tech Worker (Workers Analytics Engine, dataset psh_api_metrics). Column schema: worker/src/metrics.ts.",
   "panels": [
     {
       "id": 1,
       "type": "row",
-      "title": "Ringkasan",
+      "title": "Overview",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -33,7 +33,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Request API",
+      "title": "API requests",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -82,7 +82,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Request AI",
+      "title": "AI requests",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -132,7 +132,7 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Error rate AI",
+      "title": "AI error rate",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -177,7 +177,7 @@
         "graphMode": "none",
         "textMode": "value"
       },
-      "description": "Semua outcome selain ok, termasuk rate_limited dan client_error."
+      "description": "Every outcome other than ok, including rate_limited and client_error."
     },
     {
       "id": 5,
@@ -227,12 +227,12 @@
         "graphMode": "none",
         "textMode": "value"
       },
-      "description": "Sampai stream selesai."
+      "description": "Until the stream ends."
     },
     {
       "id": 6,
       "type": "stat",
-      "title": "Token (input + output)",
+      "title": "Tokens (input + output)",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -277,12 +277,12 @@
         "graphMode": "none",
         "textMode": "value"
       },
-      "description": "Input tanpa cache + output + baca cache + tulis cache."
+      "description": "Uncached input + output + cache read + cache write."
     },
     {
       "id": 7,
       "type": "stat",
-      "title": "Estimasi biaya Claude",
+      "title": "Estimated Claude cost",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -327,12 +327,12 @@
         "graphMode": "none",
         "textMode": "value"
       },
-      "description": "Dari harga daftar per model; tagihan resmi ada di Anthropic Console."
+      "description": "From list prices per model; the actual bill is in the Anthropic Console."
     },
     {
       "id": 8,
       "type": "row",
-      "title": "Lalu lintas & error",
+      "title": "Traffic & errors",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -395,7 +395,7 @@
           "sort": "desc"
         }
       },
-      "description": "Jumlah request per interval waktu."
+      "description": "Requests per time interval."
     },
     {
       "id": 10,
@@ -459,7 +459,7 @@
     {
       "id": 11,
       "type": "row",
-      "title": "Latensi",
+      "title": "Latency",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -580,7 +580,7 @@
     {
       "id": 14,
       "type": "timeseries",
-      "title": "Waktu ke teks pertama (p95)",
+      "title": "Time to first text (p95)",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -630,12 +630,12 @@
           "sort": "desc"
         }
       },
-      "description": "Seberapa cepat jawaban mulai muncul di layar (chat dan explain)."
+      "description": "How fast the answer starts appearing on screen (chat and explain)."
     },
     {
       "id": 15,
       "type": "row",
-      "title": "Token & biaya",
+      "title": "Tokens & cost",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -648,7 +648,7 @@
     {
       "id": 16,
       "type": "timeseries",
-      "title": "Token per interval",
+      "title": "Tokens per interval",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -744,7 +744,7 @@
     {
       "id": 17,
       "type": "timeseries",
-      "title": "Estimasi biaya per route",
+      "title": "Estimated cost per route",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -802,7 +802,7 @@
     {
       "id": 18,
       "type": "row",
-      "title": "Asisten AI",
+      "title": "AI assistant",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -815,7 +815,7 @@
     {
       "id": 19,
       "type": "timeseries",
-      "title": "Pemanggilan tool",
+      "title": "Tool calls",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -883,7 +883,7 @@
     {
       "id": 20,
       "type": "table",
-      "title": "Error per jenis",
+      "title": "Errors by type",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -957,12 +957,12 @@
         "showHeader": true,
         "cellHeight": "sm"
       },
-      "description": "fallback = jumlah request yang dijawab model pengganti karena model utama menolak."
+      "description": "fallback = requests answered by a fallback model because the primary model refused."
     },
     {
       "id": 22,
       "type": "table",
-      "title": "Negara asal request",
+      "title": "Request country",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
@@ -1036,12 +1036,12 @@
         "showHeader": true,
         "cellHeight": "sm"
       },
-      "description": "end_turn normal; max_tokens = jawaban terpotong; refusal = ditolak; max_llm_calls = batas langkah tool tercapai."
+      "description": "end_turn = normal; max_tokens = answer cut off; refusal = refused; max_llm_calls = tool step limit reached."
     },
     {
       "id": 24,
       "type": "table",
-      "title": "Data center Cloudflare",
+      "title": "Cloudflare data center",
       "datasource": {
         "type": "vertamedia-clickhouse-datasource",
         "uid": "cf-analytics-engine"
