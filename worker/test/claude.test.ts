@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { addUsage, echoableContent, emptyUsage, fallbackParams } from "../src/claude";
+import { addUsage, echoableContent, emptyUsage, fallbackParams, isMetered, neuronsFor } from "../src/claude";
 import { RequestMetrics } from "../src/metrics";
 
 type Usage = Anthropic.Beta.Messages.BetaUsage;
@@ -72,5 +72,15 @@ describe("RequestMetrics", () => {
     expect(p.indexes).toEqual(["chat"]);
     expect(p.blobs).toEqual(["chat", "upstream_error", "claude-opus-5-5", "", "TypeError", "kecamatan", "ID", "CGK"]);
     expect(p.doubles).toEqual([502, 1234, 0, 10, 20, 30, 40, 0.5, 2, 3, 0, 2, 0, 0]);
+  });
+});
+
+describe("neuronsFor", () => {
+  it("prices Workers AI usage in neurons and ignores unmetered models", () => {
+    const u = { input: 10_000, output: 1_000, cacheRead: 20_000, cacheWrite: 0, costUsd: 0 };
+    // 10k × 27,273/M + 20k × 545/M + 1k × 109,091/M
+    expect(neuronsFor("@cf/deepseek-ai/deepseek-v4.1-flash-1017", u)).toBeCloseTo(272.73 + 10.9 + 109.091, 2);
+    expect(isMetered("@cf/deepseek-ai/deepseek-v4.1-flash-1017")).toBe(true);
+    expect(neuronsFor("claude-opus-5-5", u)).toBe(0);
   });
 });

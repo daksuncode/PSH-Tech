@@ -103,11 +103,17 @@ npm run dev                      # in another terminal; /api is proxied to :8787
   | `gpt-…`, `o…` | OpenAI | `OPENAI_API_KEY` |
   | `gemini-…` | Google Gemini (OpenAI-compatible endpoint) | `GEMINI_API_KEY` |
   | `deepseek-…` | DeepSeek | `DEEPSEEK_API_KEY` |
-  | `vendor/model`, e.g. `deepseek/deepseek-v4.1-flash` (production) | OpenRouter | `OPENROUTER_API_KEY` |
+  | `@cf/…`, e.g. `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (production) | Workers AI (`AI` binding) | none |
+  | `vendor/model`, e.g. `deepseek/deepseek-v4.1-flash` | OpenRouter | `OPENROUTER_API_KEY` |
 
-  DeepSeek has no image input, so bill reading is off with a DeepSeek model (direct or via
-  OpenRouter). Grafana cost is OpenRouter's reported charge, or a list-price estimate for Claude.
-- Token budget on the OpenAI-compatible providers: no thinking tokens on OpenRouter, the last 8
+  DeepSeek has no image input through its own API or OpenRouter, so bill reading is off with
+  those; Workers AI's V4.1 Flash reads images. Grafana cost is OpenRouter's reported charge, or a list-price estimate for Claude.
+- Daily Workers AI cap: a Durable Object (`worker/src/budget.ts`) keeps today's neuron total
+  (UTC day, like Cloudflare's reset at 07:00 WIB). Once it reaches `AI_DAILY_NEURONS` (9,000 of
+  the account's 10,000 free neurons a day) the AI routes answer 503 with "today's AI quota is used
+  up" until the reset; the map and calculator keep working. A chat question that uses the tools
+  costs roughly 300 neurons.
+- Token budget on the OpenAI-compatible providers: no thinking tokens on OpenRouter and Workers AI, the last 8
   chat turns (earlier answers cut to 1,500 characters), at most 4 model calls per question and
   1,500 output tokens per call; explanations 1,000 and bill reading 800.
 - Input is validated with Zod. Rate limit is 10 requests per minute per IP per endpoint, and

@@ -5,7 +5,7 @@
 //   index1   route
 //   blob1    route            chat | explain | outlook | bill | health | other
 //   blob2    outcome          ok | client_error | rate_limited | config_error |
-//                             upstream_error | refusal | error
+//                             upstream_error | refusal | over_budget | error
 //   blob3    model
 //   blob4    stop_reason      last Claude stop reason
 //   blob5    error_type       error class name, if any
@@ -39,6 +39,7 @@ export type Outcome =
   | "config_error"
   | "upstream_error"
   | "refusal"
+  | "over_budget"
   | "error";
 
 export class RequestMetrics {
