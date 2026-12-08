@@ -17,7 +17,7 @@
   },
   "vars": {
     // claude-*, gpt-*/o*, gemini-* or deepseek-*; set the matching *_API_KEY secret.
-    "AI_MODEL": "gemini-3.8-flash"
+    "AI_MODEL": "gemini-3.5-flash"
   },
   // One data point per API request; queried by monitoring/ (Grafana).
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "psh_api_metrics" }],
