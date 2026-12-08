@@ -13,7 +13,8 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    "CLAUDE_MODEL": "claude-opus-5-5"
+    // claude-*, gpt-*/o*, gemini-* or deepseek-*; set the matching *_API_KEY secret.
+    "AI_MODEL": "claude-opus-5-5"
   },
   // One data point per API request; queried by monitoring/ (Grafana).
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "psh_api_metrics" }],
