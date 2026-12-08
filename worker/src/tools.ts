@@ -5,14 +5,16 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { Env } from "./env";
 import { getRegion, searchRegions } from "./regions";
-import { PltsInputError, hitungPlts } from "../../shared/solar";
+import type { ProductSearch } from "../../shared/protocol";
+import { PltsInputError, hitungPlts, inverterFor } from "../../shared/solar";
 
-export const TOOL_NAMES = ["cari_wilayah", "hitung_plts"] as const;
+export const TOOL_NAMES = ["cari_wilayah", "hitung_plts", "cari_produk"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 export const TOOL_LABELS: Record<ToolName, string> = {
   cari_wilayah: "Mencari data wilayah",
   hitung_plts: "Menghitung kebutuhan PLTS",
+  cari_produk: "Mencari produk",
 };
 
 export const TOOLS: Anthropic.Beta.Messages.BetaTool[] = [
@@ -60,11 +62,52 @@ export const TOOLS: Anthropic.Beta.Messages.BetaTool[] = [
     },
     eager_input_streaming: true,
   },
+  {
+    name: "cari_produk",
+    description:
+      "Tampilkan ke pengguna kartu produk perangkat PLTS (panel, inverter, mounting, baterai, kabel, dll.), " +
+      "masing-masing dengan tombol pencarian di Tokopedia, Shopee, dan Google Shopping. Pakai bila pengguna " +
+      "ingin membeli, mencari harga, atau bertanya di mana mendapatkan perangkat. Isi kata_kunci seperti yang " +
+      'diketik pembeli di marketplace, dengan ukuran dari hasil hitung_plts, mis. "panel surya 550wp" atau ' +
+      '"inverter on grid 5 kw". Alat ini tidak mengembalikan harga atau stok.',
+    input_schema: {
+      type: "object",
+      properties: {
+        produk: {
+          type: "array",
+          maxItems: 6,
+          items: {
+            type: "object",
+            properties: {
+              nama: { type: "string", description: 'Nama singkat untuk kartu, mis. "Inverter on-grid 5 kW".' },
+              jumlah: { type: "string", description: 'Jumlah yang dibutuhkan, mis. "10 keping" (opsional).' },
+              kata_kunci: { type: "string", description: "Kata kunci pencarian di marketplace." },
+            },
+            required: ["nama", "kata_kunci"],
+          },
+        },
+      },
+      required: ["produk"],
+    },
+  },
 ];
 
 const CariWilayah = z.object({
   nama: z.string().trim().min(2).max(120),
   tingkat: z.enum(["kabupaten", "kecamatan"]).optional(),
+});
+
+const CariProduk = z.object({
+  produk: z
+    .array(
+      z.object({
+        nama: z.string().trim().min(2).max(80),
+        jumlah: z.string().trim().max(40).nullish(),
+        kata_kunci: z.string().trim().min(2).max(80),
+      }),
+    )
+    .min(1)
+    .max(6),
 });
 
 const HitungPlts = z.object({
@@ -78,7 +121,12 @@ const HitungPlts = z.object({
   daya_panel_wp: z.number().min(100).max(800).optional(),
 });
 
-export type ToolOutcome = { content: string; isError: boolean };
+export type ToolOutcome = {
+  content: string;
+  isError: boolean;
+  /** Cards for the browser (cari_produk); the model only sees `content`. */
+  products?: ProductSearch[];
+};
 
 const ok = (value: unknown): ToolOutcome => ({ content: JSON.stringify(value), isError: false });
 const fail = (message: string): ToolOutcome => ({ content: JSON.stringify({ error: message }), isError: true });
@@ -108,22 +156,36 @@ export async function runTool(env: Env, name: string, input: unknown): Promise<T
     if (!parsed.success) return fail(`input tidak valid: ${parsed.error.issues[0]?.message ?? "?"}`);
     const i = parsed.data;
     try {
-      return ok(
-        hitungPlts({
-          psh: i.psh,
-          kapasitasKwp: i.kapasitas_kwp,
-          kebutuhanKwhBulan: i.kebutuhan_kwh_bulan,
-          tagihanRpBulan: i.tagihan_rp_bulan,
-          tarifRpPerKwh: i.tarif_rp_per_kwh,
-          biayaRpPerKwp: i.biaya_rp_per_kwp,
-          performanceRatio: i.performance_ratio,
-          dayaPanelWp: i.daya_panel_wp,
-        }),
-      );
+      const hasil = hitungPlts({
+        psh: i.psh,
+        kapasitasKwp: i.kapasitas_kwp,
+        kebutuhanKwhBulan: i.kebutuhan_kwh_bulan,
+        tagihanRpBulan: i.tagihan_rp_bulan,
+        tarifRpPerKwh: i.tarif_rp_per_kwh,
+        biayaRpPerKwp: i.biaya_rp_per_kwp,
+        performanceRatio: i.performance_ratio,
+        dayaPanelWp: i.daya_panel_wp,
+      });
+      const inverter = inverterFor(hasil.kapasitas_kwp_terpasang);
+      return ok({ ...hasil, inverter_on_grid_kw: inverter.kw, jumlah_inverter: inverter.count });
     } catch (err) {
       if (err instanceof PltsInputError) return fail(err.message);
       throw err;
     }
+  }
+  if (name === "cari_produk") {
+    const parsed = CariProduk.safeParse(input);
+    if (!parsed.success) return fail(`input tidak valid: ${parsed.error.issues[0]?.message ?? "?"}`);
+    const products = parsed.data.produk.map((p) => ({ nama: p.nama, jumlah: p.jumlah || null, kata_kunci: p.kata_kunci }));
+    return {
+      ...ok({
+        ditampilkan: products.length,
+        catatan:
+          "Kartu produk dengan tombol ke Tokopedia, Shopee, dan Google Shopping sudah tampil di bawah jawabanmu. " +
+          "Harga dan stok tidak diketahui; jangan menyebut harga, toko, atau tautan sendiri.",
+      }),
+      products,
+    };
   }
   return fail(`alat tidak dikenal: ${name}`);
 }

@@ -25,6 +25,7 @@
 //   double11 tool_cari_wilayah
 //   double12 tool_hitung_plts
 //   double13 fallback_used    1 if a server-side fallback model answered
+//   double14 tool_cari_produk
 
 import { type UsageTotals, emptyUsage } from "./claude";
 import type { Env } from "./env";
@@ -51,7 +52,7 @@ export class RequestMetrics {
   firstTextAt: number | null = null;
   usage: UsageTotals = emptyUsage();
   llmCalls = 0;
-  tools: Record<ToolName, number> = { cari_wilayah: 0, hitung_plts: 0 };
+  tools: Record<ToolName, number> = { cari_wilayah: 0, hitung_plts: 0, cari_produk: 0 };
   fallbackUsed = false;
   private recorded = false;
 
@@ -104,6 +105,7 @@ export class RequestMetrics {
         this.tools.cari_wilayah,
         this.tools.hitung_plts,
         this.fallbackUsed ? 1 : 0,
+        this.tools.cari_produk,
       ],
     };
   }

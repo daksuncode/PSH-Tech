@@ -87,4 +87,18 @@ describe("runTool", () => {
     expect(body.hasil[0].nama).toMatch(/Kupang/);
     expect(body.hasil[0].nasa_power.psh_tahunan).toBeGreaterThan(5);
   });
+  it("returns product cards for the browser from cari_produk", async () => {
+    const out = await runTool(env, "cari_produk", {
+      produk: [{ nama: "Panel surya 550 Wp", jumlah: "6 keping", kata_kunci: "panel surya 550wp" }],
+    });
+    expect(out.isError).toBe(false);
+    expect(out.products).toEqual([{ nama: "Panel surya 550 Wp", jumlah: "6 keping", kata_kunci: "panel surya 550wp" }]);
+    expect((await runTool(env, "cari_produk", { produk: [] })).isError).toBe(true);
+  });
+
+  it("adds the inverter size to hitung_plts", async () => {
+    const body = JSON.parse((await runTool(env, "hitung_plts", { psh: 4.5, kapasitas_kwp: 3.3 })).content);
+    expect(body.inverter_on_grid_kw).toBe(3);
+    expect(body.jumlah_inverter).toBe(1);
+  });
 });

@@ -1,5 +1,25 @@
 import { useState } from "react";
 import { MONTHS, type Climatology, type Period } from "../lib/psh";
+import { pick } from "../lib/i18n";
+
+const S = pick({
+  en: {
+    avg: (v: string) => `(average ${v} h/day)`,
+    chartLabel: "Monthly PSH",
+    hDay: "h/day",
+    showTable: "Show table",
+    month: "Month",
+    annual: "Annual",
+  },
+  id: {
+    avg: (v: string) => `(rata-rata ${v} jam/hari)`,
+    chartLabel: "PSH bulanan",
+    hDay: "jam/hari",
+    showTable: "Lihat tabel",
+    month: "Bulan",
+    annual: "Tahunan",
+  },
+});
 
 const W = 320;
 const H = 160;
@@ -40,12 +60,12 @@ export default function MonthlyChart({ series, period }: Props) {
           {series.map((s) => (
             <span key={s.key}>
               <i className={`swatch series-${s.key}`} />
-              {s.label} <span className="muted">(rata-rata {s.data.annual.toFixed(2)} jam/hari)</span>
+              {s.label} <span className="muted">{S.avg(s.data.annual.toFixed(2))}</span>
             </span>
           ))}
         </div>
       )}
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="PSH bulanan">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={S.chartLabel}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} className="grid" />
@@ -98,17 +118,17 @@ export default function MonthlyChart({ series, period }: Props) {
           <strong>{MONTHS[hover]}</strong>
           {series.map((s) => (
             <div key={s.key}>
-              {s.label}: <strong>{s.data.monthly[hover].toFixed(2)}</strong> jam/hari
+              {s.label}: <strong>{s.data.monthly[hover].toFixed(2)}</strong> {S.hDay}
             </div>
           ))}
         </div>
       )}
       <details className="accordion">
-        <summary>Lihat tabel</summary>
+        <summary>{S.showTable}</summary>
         <table>
           <thead>
             <tr>
-              <th>Bulan</th>
+              <th>{S.month}</th>
               {series.map((s) => <th key={s.key}>{s.label}</th>)}
             </tr>
           </thead>
@@ -120,7 +140,7 @@ export default function MonthlyChart({ series, period }: Props) {
               </tr>
             ))}
             <tr>
-              <td>Tahunan</td>
+              <td>{S.annual}</td>
               {series.map((s) => <td key={s.key}>{s.data.annual.toFixed(2)}</td>)}
             </tr>
           </tbody>

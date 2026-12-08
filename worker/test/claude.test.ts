@@ -71,6 +71,6 @@ describe("RequestMetrics", () => {
     const p = m.toDataPoint(m.startedAt + 1234);
     expect(p.indexes).toEqual(["chat"]);
     expect(p.blobs).toEqual(["chat", "upstream_error", "claude-opus-5-5", "", "TypeError", "kecamatan", "ID", "CGK"]);
-    expect(p.doubles).toEqual([502, 1234, 0, 10, 20, 30, 40, 0.5, 2, 3, 0, 2, 0]);
+    expect(p.doubles).toEqual([502, 1234, 0, 10, 20, 30, 40, 0.5, 2, 3, 0, 2, 0, 0]);
   });
 });

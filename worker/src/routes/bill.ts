@@ -8,15 +8,19 @@ import { addUsage, claudeClient, fallbackParams, modelFor, usedFallback } from "
 import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
 import { complete, parseJson, providerFor } from "../openai";
+import { type Lang, inLang, tr } from "../i18n";
 import { BILL_SYSTEM } from "../prompts";
 import { BillReadingSchema } from "../schemas";
 
 export class UnreadableBillError extends Error {}
 
-export async function readBill(env: Env, req: BillRequest, m: RequestMetrics): Promise<BillReading> {
+const BLOCKED = { en: "This image can't be processed.", id: "Gambar ini tidak bisa diproses." };
+const UNREADABLE = { en: "The bill couldn't be read. Try a clearer photo.", id: "Isi tagihan tidak bisa dibaca. Coba foto yang lebih jelas." };
+
+export async function readBill(env: Env, req: BillRequest, m: RequestMetrics, lang: Lang = "en"): Promise<BillReading> {
   const model = modelFor(env);
   m.model = model;
-  if (providerFor(model) !== "anthropic") return readBillOpenai(env, model, req, m);
+  if (providerFor(model) !== "anthropic") return readBillOpenai(env, model, req, m, lang);
 
   const client = claudeClient(env);
 
@@ -25,7 +29,7 @@ export async function readBill(env: Env, req: BillRequest, m: RequestMetrics): P
     max_tokens: 4000,
     thinking: { type: "adaptive" },
     output_config: { effort: "low", format: betaZodOutputFormat(BillReadingSchema) },
-    system: BILL_SYSTEM,
+    system: inLang(BILL_SYSTEM, lang),
     messages: [
       {
         role: "user",
@@ -44,11 +48,11 @@ export async function readBill(env: Env, req: BillRequest, m: RequestMetrics): P
 
   if (response.stop_reason === "refusal") {
     m.fail("refusal", undefined, 422);
-    throw new UnreadableBillError("Gambar ini tidak bisa diproses.");
+    throw new UnreadableBillError(tr(lang, BLOCKED));
   }
   if (!response.parsed_output) {
     m.fail("upstream_error", undefined, 502);
-    throw new UnreadableBillError("Isi tagihan tidak bisa dibaca. Coba foto yang lebih jelas.");
+    throw new UnreadableBillError(tr(lang, UNREADABLE));
   }
   return response.parsed_output;
 }
@@ -59,18 +63,18 @@ Jawab hanya dengan satu objek JSON sesuai skema ini:
 ${JSON.stringify(z.toJSONSchema(BillReadingSchema))}`;
 
 /** GPT and Gemini: JSON mode, then the same schema check as Claude's parsed output. */
-async function readBillOpenai(env: Env, model: string, req: BillRequest, m: RequestMetrics): Promise<BillReading> {
+async function readBillOpenai(env: Env, model: string, req: BillRequest, m: RequestMetrics, lang: Lang): Promise<BillReading> {
   // DeepSeek's API takes no image input.
   if (providerFor(model) === "deepseek") {
     m.fail("config_error", undefined, 422);
-    throw new UnreadableBillError("Model AI yang dipakai tidak bisa membaca gambar.");
+    throw new UnreadableBillError(tr(lang, { en: "The AI model in use can't read images.", id: "Model AI yang dipakai tidak bisa membaca gambar." }));
   }
   const r = await complete(
     env,
     model,
     {
       messages: [
-        { role: "system", content: BILL_JSON_SYSTEM },
+        { role: "system", content: inLang(BILL_JSON_SYSTEM, lang) },
         {
           role: "user",
           content: [
@@ -88,12 +92,12 @@ async function readBillOpenai(env: Env, model: string, req: BillRequest, m: Requ
   m.stopReason = r.finishReason;
   if (r.finishReason === "content_filter") {
     m.fail("refusal", undefined, 422);
-    throw new UnreadableBillError("Gambar ini tidak bisa diproses.");
+    throw new UnreadableBillError(tr(lang, BLOCKED));
   }
   const parsed = BillReadingSchema.safeParse(parseJson(r.text));
   if (!parsed.success) {
     m.fail("upstream_error", undefined, 502);
-    throw new UnreadableBillError("Isi tagihan tidak bisa dibaca. Coba foto yang lebih jelas.");
+    throw new UnreadableBillError(tr(lang, UNREADABLE));
   }
   return parsed.data;
 }
