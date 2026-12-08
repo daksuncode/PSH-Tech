@@ -1,48 +1,48 @@
-# Monitoring API dengan Grafana
+# API monitoring with Grafana
 
-Worker (`worker/`) menulis satu baris metrik per request API ke **Workers Analytics Engine**
-(dataset `psh_api_metrics`). Grafana membacanya lewat SQL API Cloudflare, memakai plugin
-**Altinity ClickHouse** sesuai panduan resmi Cloudflare.
+The Worker (`worker/`) writes one metrics row per API request to Workers Analytics Engine
+(dataset `psh_api_metrics`). Grafana reads it through the Cloudflare SQL API using the
+Altinity ClickHouse plugin, as Cloudflare's docs describe.
 
 ```
 browser → Worker /api/* → Claude API
               │
-              └─ writeDataPoint() → Analytics Engine ← SQL API ← Grafana (dashboard ini)
+              └─ writeDataPoint() → Analytics Engine ← SQL API ← Grafana (this dashboard)
 ```
 
-## Isi dashboard "PSH-Tech API"
+## The "PSH-Tech API" dashboard
 
-| Bagian | Panel |
+| Row | Panels |
 |---|---|
-| Ringkasan | jumlah request, request AI, error rate, latency p95 chat, total token, estimasi biaya |
-| Lalu lintas & error | request per route, outcome (ok / client_error / rate_limited / upstream_error / refusal / …) |
-| Latensi | p95 dan p50 per route, waktu sampai teks pertama muncul |
-| Token & biaya | token input/output/cache per interval, estimasi biaya per route |
-| Asisten AI | pemanggilan tool, error per jenis, model & fallback, negara, stop reason, data center |
+| Overview | request count, AI requests, error rate, chat p95 latency, total tokens, estimated cost |
+| Traffic & errors | requests per route, outcome (ok / client_error / rate_limited / upstream_error / refusal / …) |
+| Latency | p95 and p50 per route, time to first text |
+| Tokens & cost | input/output/cache tokens per interval, estimated cost per route |
+| AI assistant | tool calls, errors by type, model & fallback, country, stop reason, data center |
 
-Skema kolom (`blob1..8`, `double1..13`) ada di `worker/src/metrics.ts`. Test
-`worker/test/dashboard.test.ts` memastikan query dashboard hanya memakai kolom yang benar-benar ditulis.
+The column schema (`blob1..8`, `double1..13`) is in `worker/src/metrics.ts`.
+`worker/test/dashboard.test.ts` checks that dashboard queries only use columns that are actually written.
 
-## Menjalankan Grafana (docker compose)
+## Running Grafana (docker compose)
 
-Data metrik hanya ada setelah Worker **di-deploy** ke Cloudflare (`npm run deploy`).
-`wrangler dev` di laptop tidak menulis ke Analytics Engine; metriknya hanya muncul di log terminal.
+Metrics only exist once the Worker is deployed to Cloudflare (`npm run deploy`).
+`wrangler dev` doesn't write to Analytics Engine; metrics only show up in the terminal log.
 
-1. **Account ID**: dashboard Cloudflare → Workers & Pages → Account ID di panel kanan.
-2. **API token**: My Profile → API Tokens → Create Token → *Custom token*,
-   permission **Account → Account Analytics → Read**, lalu simpan tokennya.
-3. Isi konfigurasi dan jalankan:
+1. Account ID: Cloudflare dashboard → Workers & Pages → Account ID in the right panel.
+2. API token: My Profile → API Tokens → Create Token → Custom token, with permission
+   Account → Account Analytics → Read. Save the token.
+3. Fill in the config and start it:
 
    ```bash
    cd monitoring
-   cp .env.example .env    # isi CF_ACCOUNT_ID, CF_API_TOKEN, GRAFANA_ADMIN_PASSWORD
+   cp .env.example .env    # set CF_ACCOUNT_ID, CF_API_TOKEN, GRAFANA_ADMIN_PASSWORD
    docker compose up -d
    ```
 
-4. Buka http://localhost:3000, login `admin` dengan password dari `.env`. Dashboard
-   **PSH-Tech → PSH-Tech API** sudah terpasang.
+4. Open http://localhost:3000 and log in as `admin` with the password from `.env`. The
+   PSH-Tech → PSH-Tech API dashboard is already provisioned.
 
-Cek koneksi ke Analytics Engine tanpa Grafana:
+To check the Analytics Engine connection without Grafana:
 
 ```bash
 curl "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/analytics_engine/sql" \
@@ -50,24 +50,23 @@ curl "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/analytics_eng
   -d "SELECT blob1 AS route, SUM(_sample_interval) AS requests FROM psh_api_metrics WHERE timestamp > NOW() - INTERVAL '1' DAY GROUP BY route"
 ```
 
-## Grafana Cloud (tanpa server sendiri)
+## Grafana Cloud (no server of your own)
 
-1. Di Grafana Cloud, pasang plugin **Altinity plugin for ClickHouse** dari katalog.
-2. Tambah data source dengan plugin itu:
+1. In Grafana Cloud, install the Altinity plugin for ClickHouse from the catalog.
+2. Add a data source with that plugin:
    - URL: `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/analytics_engine/sql`
-   - semua opsi auth dimatikan
-   - Custom HTTP header: `Authorization` = `Bearer <API_TOKEN>`
-3. Import `grafana/dashboards/psh-api.json`. Dashboard ini menunjuk data source ber-uid
-   `cf-analytics-engine`; ganti uid itu dengan uid data source kamu sebelum import, misalnya
-   `sed 's/cf-analytics-engine/UID_KAMU/g' psh-api.json > psh-api-cloud.json`.
+   - all auth options off
+   - custom HTTP header: `Authorization` = `Bearer <API_TOKEN>`
+3. Import `grafana/dashboards/psh-api.json`. The dashboard points at a data source with uid
+   `cf-analytics-engine`; replace it with your data source's uid before importing, e.g.
+   `sed 's/cf-analytics-engine/YOUR_UID/g' psh-api.json > psh-api-cloud.json`.
 
-## Catatan
+## Notes
 
-- Di volume tinggi Analytics Engine menyimpan data secara sampling. Semua query sudah
-  memperhitungkannya (`SUM(_sample_interval)`, `quantileExactWeighted(...)(…, _sample_interval)`).
-- Biaya di dashboard adalah **estimasi** dari harga daftar per model (`worker/src/claude.ts`).
-  Tagihan resmi ada di Anthropic Console.
-- Untuk request streaming (chat, explain, outlook), status HTTP tercatat 200 karena stream sudah
-  dimulai; kegagalan setelahnya terlihat di kolom **outcome**.
-- Ide alert di Grafana: error rate AI > 5% selama 10 menit, atau estimasi biaya per hari
-  melewati batas anggaranmu.
+- At high volume Analytics Engine samples data. Every query accounts for it
+  (`SUM(_sample_interval)`, `quantileExactWeighted(...)(…, _sample_interval)`).
+- Cost on the dashboard is an estimate from list prices per model (`worker/src/claude.ts`).
+  The actual bill is in the Anthropic Console.
+- Streaming requests (chat, explain, outlook) are logged with HTTP 200 because the stream has already
+  started; failures after that show in the `outcome` column.
+- Alert ideas: AI error rate above 5% for 10 minutes, or estimated daily cost above your budget.

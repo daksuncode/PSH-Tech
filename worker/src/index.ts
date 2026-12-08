@@ -8,6 +8,7 @@ import { modelFor } from "./claude";
 import type { Env } from "./env";
 import { classifyError } from "./errors";
 import { RequestMetrics, type Route } from "./metrics";
+import { apiKeyFor } from "./openai";
 import { getRegion } from "./regions";
 import { UnreadableBillError, readBill } from "./routes/bill";
 import { runChat } from "./routes/chat";
@@ -63,7 +64,8 @@ function sse(c: Ctx, m: RequestMetrics, run: (send: (e: StreamEvent) => Promise<
 app.get("/api/health", (c) => {
   const m = RequestMetrics.fromRequest("health", c.req.raw);
   m.record(c.env);
-  return c.json({ ok: true, ai: Boolean(c.env.ANTHROPIC_API_KEY), model: modelFor(c.env) });
+  const model = modelFor(c.env);
+  return c.json({ ok: true, ai: Boolean(apiKeyFor(c.env, model)), model });
 });
 
 app.post("/api/chat", rateLimit("chat"), async (c) => {

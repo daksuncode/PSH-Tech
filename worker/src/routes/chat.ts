@@ -6,38 +6,63 @@ import type { ChatRequest, StreamEvent } from "../../../shared/protocol";
 import { addUsage, claudeClient, echoableContent, fallbackParams, modelFor, usedFallback } from "../claude";
 import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
+import { type ChatMessage, complete, parseJson, providerFor } from "../openai";
 import { CHAT_SYSTEM } from "../prompts";
 import { regionLabel } from "../regions";
 import { TOOLS, TOOL_LABELS, isToolName, runTool } from "../tools";
 
-/** Claude requests per user message (tool round trips included). */
+/** LLM requests per user message (tool round trips included). */
 const MAX_LLM_CALLS = 6;
 
 type Send = (event: StreamEvent) => Promise<void>;
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam;
+type Turn = ChatRequest["messages"][number];
+
+const OPENAI_TOOLS = TOOLS.map((t) => ({
+  type: "function",
+  function: { name: t.name, description: t.description, parameters: t.input_schema },
+}));
+
+const STOPPED_TEXT = "\n\n_(Dihentikan karena terlalu banyak langkah. Coba persempit pertanyaannya.)_";
+const REFUSAL_TEXT = "Maaf, aku tidak bisa membantu permintaan itu.";
 
 export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, send: Send): Promise<void> {
-  const client = claudeClient(env);
   const model = modelFor(env);
   m.model = model;
 
-  // The API needs the first message to come from the user; drop a leading
+  // The APIs need the first message to come from the user; drop a leading
   // assistant greeting the UI may keep in its history.
   const firstUser = req.messages.findIndex((t) => t.role === "user");
-  const messages: BetaMessageParam[] = req.messages.slice(firstUser).map((t) => ({ role: t.role, content: t.content }));
+  const turns = req.messages.slice(firstUser);
 
+  let context: string | null = null;
   if (req.region) {
     m.level = req.region.level;
     const label = await regionLabel(env, req.region);
     if (label) {
-      // Mid-conversation system message: app context without touching the
-      // cached system prompt.
-      messages.push({
-        role: "system",
-        content: `Konteks aplikasi: pengguna sedang membuka ${label} di peta. Anggap pertanyaan merujuk ke wilayah ini bila tidak menyebut lokasi lain.`,
-      });
+      context = `Konteks aplikasi: pengguna sedang membuka ${label} di peta. Anggap pertanyaan merujuk ke wilayah ini bila tidak menyebut lokasi lain.`;
     }
   }
+
+  if (providerFor(model) === "anthropic") await claudeChat(env, model, turns, context, m, send);
+  else await openaiChat(env, model, turns, context, m, send);
+  // A refusal already sent its error event.
+  if (m.outcome !== "refusal") await send({ type: "done", stopReason: m.stopReason || null });
+}
+
+/** Runs one tool call, reporting it to the browser and the metrics. */
+async function callTool(env: Env, name: string, input: unknown, m: RequestMetrics, send: Send) {
+  if (isToolName(name)) m.tools[name]++;
+  await send({ type: "tool", name, label: isToolName(name) ? TOOL_LABELS[name] : name });
+  return runTool(env, name, input);
+}
+
+async function claudeChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send) {
+  const client = claudeClient(env);
+  const messages: BetaMessageParam[] = turns.map((t) => ({ role: t.role, content: t.content }));
+  // Mid-conversation system message: app context without touching the cached
+  // system prompt.
+  if (context) messages.push({ role: "system", content: context });
 
   for (let call = 0; call < MAX_LLM_CALLS; call++) {
     const stream = client.beta.messages.stream({
@@ -68,7 +93,7 @@ export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, sen
     // A refusal can cut a tool call off mid-input: never run that turn's tools.
     if (message.stop_reason === "refusal") {
       m.fail("refusal");
-      await send({ type: "error", message: "Maaf, aku tidak bisa membantu permintaan itu." });
+      await send({ type: "error", message: REFUSAL_TEXT });
       return;
     }
 
@@ -89,9 +114,7 @@ export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, sen
     // Parallel calls are answered together in one user message.
     const results = await Promise.all(
       toolUses.map(async (tu): Promise<Anthropic.Beta.Messages.BetaToolResultBlockParam> => {
-        if (isToolName(tu.name)) m.tools[tu.name]++;
-        await send({ type: "tool", name: tu.name, label: isToolName(tu.name) ? TOOL_LABELS[tu.name] : tu.name });
-        const out = await runTool(env, tu.name, tu.input);
+        const out = await callTool(env, tu.name, tu.input, m, send);
         return { type: "tool_result", tool_use_id: tu.id, content: out.content, is_error: out.isError };
       }),
     );
@@ -99,9 +122,53 @@ export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, sen
 
     if (call === MAX_LLM_CALLS - 1) {
       m.stopReason = "max_llm_calls";
-      await send({ type: "text", text: "\n\n_(Dihentikan karena terlalu banyak langkah. Coba persempit pertanyaannya.)_" });
+      await send({ type: "text", text: STOPPED_TEXT });
     }
   }
+}
 
-  await send({ type: "done", stopReason: m.stopReason || null });
+/** Same loop for GPT, Gemini and DeepSeek over /chat/completions. */
+async function openaiChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send) {
+  const messages: ChatMessage[] = [
+    { role: "system", content: context ? `${CHAT_SYSTEM}\n\n${context}` : CHAT_SYSTEM },
+    ...turns.map((t) => ({ role: t.role, content: t.content })),
+  ];
+  const onText = async (text: string) => {
+    m.markFirstText();
+    await send({ type: "text", text });
+  };
+
+  for (let call = 0; call < MAX_LLM_CALLS; call++) {
+    const r = await complete(env, model, { messages, tools: OPENAI_TOOLS, max_tokens: 16000 }, m.usage, onText);
+    m.llmCalls++;
+    m.stopReason = r.finishReason;
+
+    if (r.finishReason === "content_filter") {
+      m.fail("refusal");
+      await send({ type: "error", message: REFUSAL_TEXT });
+      return;
+    }
+    if (r.toolCalls.length === 0) break;
+    if (r.finishReason === "length") throw new Error("tool input truncated at max_tokens");
+
+    messages.push({
+      role: "assistant",
+      content: r.text || null,
+      tool_calls: r.toolCalls,
+      // DeepSeek thinking mode needs its reasoning back within a tool loop.
+      ...(providerFor(model) === "deepseek" && r.reasoning ? { reasoning_content: r.reasoning } : {}),
+    });
+    const results = await Promise.all(
+      r.toolCalls.map(async (tc): Promise<ChatMessage> => {
+        const out = await callTool(env, tc.function.name, parseJson(tc.function.arguments), m, send);
+        return { role: "tool", tool_call_id: tc.id, content: out.content };
+      }),
+    );
+    messages.push(...results);
+
+    if (call === MAX_LLM_CALLS - 1) {
+      m.stopReason = "max_llm_calls";
+      await send({ type: "text", text: STOPPED_TEXT });
+    }
+  }
 }
