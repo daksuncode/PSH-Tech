@@ -13,6 +13,8 @@ export interface Env {
   OPENAI_API_KEY?: string;
   GEMINI_API_KEY?: string;
   DEEPSEEK_API_KEY?: string;
-  /** Model id. claude-…, gpt-… or o…, gemini-… or deepseek-…; the prefix picks the provider. */
+  /** For "vendor/model" ids, e.g. deepseek/deepseek-v4.1-flash. */
+  OPENROUTER_API_KEY?: string;
+  /** Model id. claude-…, gpt-… or o…, gemini-…, deepseek-… or vendor/model (OpenRouter); the prefix picks the provider. */
   AI_MODEL?: string;
 }
