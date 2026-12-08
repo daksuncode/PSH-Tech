@@ -4,6 +4,24 @@ import {
   NO_DATA_COLOR, distanceM, formatSigned, rampFor, regionName, regionValue,
   type Bounds, type LatLon, type Period, type RegionProps, type Regions, type Source,
 } from "../lib/psh";
+import { locale, pick } from "../lib/i18n";
+
+const S = pick({
+  en: {
+    boundaries: "Boundaries",
+    imagery: "Imagery",
+    noGsa: "No GSA data",
+    hDay: "h/day",
+    mapLabel: "Indonesia sunshine map",
+  },
+  id: {
+    boundaries: "Batas wilayah",
+    imagery: "Citra",
+    noGsa: "Tidak ada data GSA",
+    hDay: "jam/hari",
+    mapLabel: "Peta sinar matahari Indonesia",
+  },
+});
 
 // Free, keyless vector basemap built on OpenStreetMap data.
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
@@ -24,7 +42,7 @@ const DATA_CREDITS = [
   `${link("https://power.larc.nasa.gov", "NASA POWER")}`,
   `${link("https://globalsolaratlas.info", "Global Solar Atlas 2.0")} © 2019 Solargis (CC BY 4.0)`,
   `${link("https://open-meteo.com", "Open-Meteo")} (CC BY 4.0), Himawari-9 JMA/JAXA, ECMWF SEAS5`,
-  `Batas wilayah: BPS via ${link("https://data.humdata.org/dataset/cod-ab-idn", "OCHA HDX")} / ${link("https://www.geoboundaries.org", "geoBoundaries")} (CC BY 3.0 IGO)`,
+  `${S.boundaries}: BPS via ${link("https://data.humdata.org/dataset/cod-ab-idn", "OCHA HDX")} / ${link("https://www.geoboundaries.org", "geoBoundaries")} (CC BY 3.0 IGO)`,
 ];
 type Ring = [number, number][];
 
@@ -78,8 +96,8 @@ function fillColor(source: Source, period: Period): Expr {
 }
 
 function formatValue(v: number | null, source: Source): string {
-  if (v === null) return "Tidak ada data GSA";
-  return `${source === "diff" ? formatSigned(v) : v.toFixed(2)} jam/hari`;
+  if (v === null) return S.noGsa;
+  return `${source === "diff" ? formatSigned(v) : v.toFixed(2)} ${S.hDay}`;
 }
 
 const whenState = (key: string): maplibregl.ExpressionSpecification =>
@@ -104,8 +122,8 @@ function pvPattern() {
 
 const fmtLength = (m: number) =>
   m >= 1000
-    ? `${(m / 1000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} km`
-    : `${m.toLocaleString("id-ID", { maximumFractionDigits: m < 10 ? 1 : 0 })} m`;
+    ? `${(m / 1000).toLocaleString(locale, { maximumFractionDigits: 2 })} km`
+    : `${m.toLocaleString(locale, { maximumFractionDigits: m < 10 ? 1 : 0 })} m`;
 
 /**
  * Finished roof as a polygon; a roof in progress as its path (to the cursor)
@@ -218,7 +236,7 @@ export default function PshMap({
       const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
       map.addSource("satellite", {
         type: "raster", tiles: [SATELLITE], tileSize: 256, maxzoom: 19,
-        attribution: "Citra © Esri, Maxar, Earthstar Geographics",
+        attribution: `${S.imagery} © Esri, Maxar, Earthstar Geographics`,
       });
       map.addLayer({
         id: "satellite", type: "raster", source: "satellite",
@@ -412,5 +430,5 @@ export default function PshMap({
     // Keyed so re-choosing the same region flies back to it.
   }, [focus?.key]);
 
-  return <div ref={container} className="map" aria-label="Peta sinar matahari Indonesia" />;
+  return <div ref={container} className="map" aria-label={S.mapLabel} />;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAYS_PER_MONTH, PltsInputError, hitungPlts } from "../../shared/solar";
+import { DAYS_PER_MONTH, PltsInputError, hitungPlts, inverterFor } from "../../shared/solar";
 
 describe("hitungPlts", () => {
   it("sizes a system from monthly kWh and rounds up to whole panels", () => {
@@ -41,5 +41,13 @@ describe("hitungPlts", () => {
 
   it("rejects input without capacity, demand or bill", () => {
     expect(() => hitungPlts({ psh: 5 })).toThrow(PltsInputError);
+  });
+});
+
+describe("inverterFor", () => {
+  it("picks the smallest common rating at a 1.2 DC/AC ratio, then several of the largest", () => {
+    expect(inverterFor(3.3)).toEqual({ kw: 3, count: 1 }); // 2.75 kW AC
+    expect(inverterFor(6.05)).toEqual({ kw: 6, count: 1 }); // 5.04 kW AC
+    expect(inverterFor(150)).toEqual({ kw: 100, count: 2 }); // 125 kW AC
   });
 });

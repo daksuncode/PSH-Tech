@@ -6,6 +6,7 @@ import { addUsage, claudeClient, fallbackParams, modelFor, usedFallback } from "
 import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
 import { complete, providerFor } from "../openai";
+import { type Lang, inLang, tr } from "../i18n";
 import { EXPLAIN_SYSTEM, OUTLOOK_SYSTEM } from "../prompts";
 import type { RegionSummary } from "../regions";
 import { DAYS_PER_MONTH, DEFAULTS } from "../../../shared/solar";
@@ -131,12 +132,14 @@ async function refused(m: RequestMetrics, send: Send, message: string) {
   await send({ type: "error", message });
 }
 
-export function runExplain(env: Env, region: RegionSummary, req: ExplainRequest, m: RequestMetrics, send: Send) {
+export function runExplain(env: Env, region: RegionSummary, req: ExplainRequest, m: RequestMetrics, send: Send, lang: Lang = "en") {
   m.level = req.region.level;
-  return streamAnswer(env, EXPLAIN_SYSTEM, explainPayload(region, req), "Penjelasan untuk wilayah ini tidak tersedia.", m, send);
+  const refusal = tr(lang, { en: "No explanation is available for this region.", id: "Penjelasan untuk wilayah ini tidak tersedia." });
+  return streamAnswer(env, inLang(EXPLAIN_SYSTEM, lang), explainPayload(region, req), refusal, m, send);
 }
 
-export function runOutlook(env: Env, region: RegionSummary, req: OutlookRequest, m: RequestMetrics, send: Send) {
+export function runOutlook(env: Env, region: RegionSummary, req: OutlookRequest, m: RequestMetrics, send: Send, lang: Lang = "en") {
   m.level = req.region.level;
-  return streamAnswer(env, OUTLOOK_SYSTEM, outlookPayload(region, req), "Analisa untuk wilayah ini tidak tersedia.", m, send);
+  const refusal = tr(lang, { en: "No analysis is available for this region.", id: "Analisa untuk wilayah ini tidak tersedia." });
+  return streamAnswer(env, inLang(OUTLOOK_SYSTEM, lang), outlookPayload(region, req), refusal, m, send);
 }
