@@ -64,8 +64,8 @@ ${JSON.stringify(z.toJSONSchema(BillReadingSchema))}`;
 
 /** GPT and Gemini: JSON mode, then the same schema check as Claude's parsed output. */
 async function readBillOpenai(env: Env, model: string, req: BillRequest, m: RequestMetrics, lang: Lang): Promise<BillReading> {
-  // DeepSeek models take no image input (direct or through OpenRouter).
-  if (model.includes("deepseek")) {
+  // DeepSeek takes no image input through its own API or OpenRouter (Workers AI's V4.1 Flash does).
+  if (model.includes("deepseek") && providerFor(model) !== "workers-ai") {
     m.fail("config_error", undefined, 422);
     throw new UnreadableBillError(tr(lang, { en: "The AI model in use can't read images.", id: "Model AI yang dipakai tidak bisa membaca gambar." }));
   }
