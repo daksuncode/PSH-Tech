@@ -167,7 +167,14 @@ export async function runTool(env: Env, name: string, input: unknown): Promise<T
         dayaPanelWp: i.daya_panel_wp,
       });
       const inverter = inverterFor(hasil.kapasitas_kwp_terpasang);
-      return ok({ ...hasil, inverter_on_grid_kw: inverter.kw, jumlah_inverter: inverter.count });
+      return ok({
+        ...hasil,
+        inverter_on_grid_kw: inverter.kw,
+        jumlah_inverter: inverter.count,
+        catatan_produk:
+          "Kartu tempat membeli panel, inverter, dan mounting untuk hasil ini otomatis tampil di bawah jawaban; " +
+          "cari_produk hanya untuk perangkat lain yang diminta pengguna (mis. baterai).",
+      });
     } catch (err) {
       if (err instanceof PltsInputError) return fail(err.message);
       throw err;
