@@ -67,6 +67,6 @@ curl "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/analytics_eng
   (`SUM(_sample_interval)`, `quantileExactWeighted(...)(…, _sample_interval)`).
 - Cost on the dashboard is an estimate from list prices per model (`worker/src/claude.ts`).
   The actual bill is in the Anthropic Console.
-- Streaming requests (chat, explain) are logged with HTTP 200 because the stream has already
+- Streaming requests (chat, explain, outlook) are logged with HTTP 200 because the stream has already
   started; failures after that show in the `outcome` column.
 - Alert ideas: AI error rate above 5% for 10 minutes, or estimated daily cost above your budget.

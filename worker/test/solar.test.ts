@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAYS_PER_MONTH, PltsInputError, hitungPlts } from "../src/solar";
+import { DAYS_PER_MONTH, PltsInputError, hitungPlts } from "../../shared/solar";
 
 describe("hitungPlts", () => {
   it("sizes a system from monthly kWh and rounds up to whole panels", () => {
@@ -22,6 +22,14 @@ describe("hitungPlts", () => {
     const r = hitungPlts({ psh: 5, kapasitasKwp: 10, kebutuhanKwhBulan: 100 });
     expect(r.penghematan_rp_tahun).toBe(Math.round((100 * 12 * 1444.7) / 10_000) * 10_000);
     expect(r.porsi_kebutuhan_tertutup_persen).toBe(100);
+  });
+
+  it("sizes and saves only for the daytime share of use", () => {
+    const all = hitungPlts({ psh: 5, kebutuhanKwhBulan: 400 });
+    const day = hitungPlts({ psh: 5, kebutuhanKwhBulan: 400, porsiSiang: 0.4 });
+    expect(day.kapasitas_kwp_dibutuhkan).toBeCloseTo(all.kapasitas_kwp_dibutuhkan * 0.4, 2);
+    expect(day.porsi_kebutuhan_tertutup_persen).toBe(40);
+    expect(day.penghematan_rp_tahun).toBe(Math.round((160 * 12 * 1444.7) / 10_000) * 10_000);
   });
 
   it("computes payback from cost and savings", () => {

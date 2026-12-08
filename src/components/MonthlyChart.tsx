@@ -16,11 +16,10 @@ export type Series = {
 type Props = {
   series: Series[];
   period: Period;
-  note?: string;
 };
 
 /** Monthly PSH as grouped bars (one bar per series), with hover and a table view. */
-export default function MonthlyChart({ series, period, note }: Props) {
+export default function MonthlyChart({ series, period }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const all = series.flatMap((s) => s.data.monthly);
   const max = Math.max(7, Math.ceil(Math.max(...all)));
@@ -41,7 +40,7 @@ export default function MonthlyChart({ series, period, note }: Props) {
           {series.map((s) => (
             <span key={s.key}>
               <i className={`swatch series-${s.key}`} />
-              {s.label} <span className="muted">({s.data.annual.toFixed(2)}/hari)</span>
+              {s.label} <span className="muted">(rata-rata {s.data.annual.toFixed(2)} jam/hari)</span>
             </span>
           ))}
         </div>
@@ -104,8 +103,7 @@ export default function MonthlyChart({ series, period, note }: Props) {
           ))}
         </div>
       )}
-      {note && <figcaption>{note}</figcaption>}
-      <details>
+      <details className="accordion">
         <summary>Lihat tabel</summary>
         <table>
           <thead>
