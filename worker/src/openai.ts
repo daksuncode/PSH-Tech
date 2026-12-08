@@ -1,11 +1,12 @@
-// GPT, Gemini, DeepSeek and OpenRouter models through their OpenAI-compatible
-// /chat/completions endpoints. The provider is picked from the model name
-// (OpenRouter ids are "vendor/model"); anything else goes to Claude (claude.ts).
+// GPT, Gemini, DeepSeek, OpenRouter and Workers AI models through their
+// OpenAI-compatible chat completions. The provider is picked from the model name
+// (Workers AI ids start with "@cf/", OpenRouter ids are "vendor/model"); anything
+// else goes to Claude (claude.ts).
 
 import { ConfigError, type UsageTotals, addTokens } from "./claude";
 import type { Env } from "./env";
 
-export type Provider = "anthropic" | "openai" | "gemini" | "deepseek" | "openrouter";
+export type Provider = "anthropic" | "openai" | "gemini" | "deepseek" | "openrouter" | "workers-ai";
 
 const PROVIDERS = {
   openai: { url: "https://api.openai.com/v1", key: "OPENAI_API_KEY" },
@@ -15,6 +16,7 @@ const PROVIDERS = {
 } as const;
 
 export function providerFor(model: string): Provider {
+  if (model.startsWith("@cf/")) return "workers-ai";
   if (model.includes("/")) return "openrouter";
   if (/^(gpt-|chatgpt-|o\d)/.test(model)) return "openai";
   if (model.startsWith("gemini-")) return "gemini";
@@ -24,6 +26,7 @@ export function providerFor(model: string): Provider {
 
 export function apiKeyFor(env: Env, model: string): string | undefined {
   const p = providerFor(model);
+  if (p === "workers-ai") return env.AI ? "binding" : undefined;
   return p === "anthropic" ? env.ANTHROPIC_API_KEY : env[PROVIDERS[p].key];
 }
 
@@ -71,6 +74,7 @@ export async function complete(
 ): Promise<Completion> {
   const provider = providerFor(model);
   if (provider === "anthropic") throw new Error(`${model} is a Claude model`);
+  if (provider === "workers-ai") return workersAi(env, model, max_tokens, body, usage, onText);
   const { url, key } = PROVIDERS[provider];
   const apiKey = env[key];
   if (!apiKey) throw new ConfigError(`${key} is not set`);
@@ -94,6 +98,33 @@ export async function complete(
     throw new ProviderError(res.status, `${provider} ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }
   return readStream(res.body, model, usage, onText);
+}
+
+/** Workers AI through the AI binding (no API key); same request and stream shape as the others. */
+async function workersAi(
+  env: Env,
+  model: string,
+  maxTokens: number,
+  body: Omit<Request, "max_tokens">,
+  usage: UsageTotals,
+  onText?: (text: string) => Promise<void>,
+): Promise<Completion> {
+  if (!env.AI) throw new ConfigError("AI binding is not set");
+  let stream: unknown;
+  try {
+    stream = await (env.AI.run as (m: string, i: unknown) => Promise<unknown>)(model, {
+      ...body,
+      max_completion_tokens: maxTokens,
+      stream: true,
+      stream_options: { include_usage: true },
+      // No thinking tokens: the answers are short and the numbers come from tools.
+      reasoning_effort: "none",
+    });
+  } catch (err) {
+    throw new ProviderError(502, `workers-ai: ${String(err).slice(0, 300)}`);
+  }
+  if (!(stream instanceof ReadableStream)) throw new ProviderError(502, "workers-ai: no stream returned");
+  return readStream(stream, model, usage, onText);
 }
 
 /** Folds an SSE stream of chat.completion.chunk objects into one completion. */
