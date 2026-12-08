@@ -199,6 +199,12 @@ export default function PshExplorer() {
   const [period, setPeriod] = useState<Period>(0);
   const [source, setSource] = useState<Source>("nasa");
   const [chatOpen, setChatOpen] = useState(false);
+  // Mounted on first open, then kept: closing slides it away (CSS) and the conversation survives.
+  const [chatMounted, setChatMounted] = useState(false);
+  const openChat = () => {
+    setChatMounted(true);
+    setChatOpen(true);
+  };
   const aiAvailable = useAiAvailable();
   // Drill-down: a kabupaten from the map, then one of its kecamatan from the list (or the map).
   const [kab, setKab] = useState<{ region: RegionProps; point: LatLon } | null>(null);
@@ -338,7 +344,7 @@ export default function PshExplorer() {
   }
 
   return (
-    <div className={panelOpen ? "layout" : "layout panel-closed"}>
+    <div className={["layout", panelOpen ? "" : "panel-closed", chatOpen ? "chat-open" : ""].join(" ").trim()}>
       <div className="map-wrap">
         <button type="button" className="map-ctrl map-burger" onClick={() => setPanelOpen(!panelOpen)}
           aria-expanded={panelOpen} aria-controls="side-panel" title={panelOpen ? S.closePanel : S.openPanel}>
@@ -359,9 +365,11 @@ export default function PshExplorer() {
               const f = kecamatan?.find((x) => x.properties.id === id);
               if (f) chooseKec(f, at);
             }}
-            onSelect={onMapSelect}            // Matches --panel-space in index.css; on phones the panel is a bottom sheet instead.
+            onSelect={onMapSelect}
+            // Match --left-space / --right-space in index.css; on phones the panel is a bottom sheet instead.
             // ponytail: no bottom padding for the phone sheet; add it if regions hide under it.
-            padRight={panelOpen && !matchMedia("(max-width: 760px)").matches ? 424 : 0}
+            padLeft={panelOpen && !matchMedia("(max-width: 760px)").matches ? 424 : 0}
+            padRight={chatOpen && matchMedia("(min-width: 1201px)").matches ? 464 : 0}
             focus={focus}
             showColors={showColors}
             satellite={satellite}
@@ -413,16 +421,15 @@ export default function PshExplorer() {
             )}
           </div>
         )}
-        {aiAvailable && !(chatOpen && panelOpen) && (
-          <button
-            type="button"
-            className="ai-open"
-            aria-controls="side-panel"
-            onClick={() => {
-              setChatOpen(true);
-              setPanelOpen(true);
-            }}
-          >
+        {aiAvailable && !chatOpen && (
+          <button type="button" className="ai-open" aria-controls="chat-panel" onClick={openChat}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6A.5.5 0 0 1 5 19.2V16a2.5 2.5 0 0 1-1-2z"
+                stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"
+              />
+              <path d="M12 6.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor" />
+            </svg>
             {S.askAi}
           </button>
         )}
@@ -482,8 +489,9 @@ export default function PshExplorer() {
       </div>
 
       {/* Closed = hidden by CSS, not unmounted, so tabs and calculator inputs survive. */}
-      <aside className="panel" id="side-panel">
-        {chatOpen && (
+      {/* AI chat on the right, beside the info panel on the left, so answers can be read against the numbers. */}
+      {chatMounted && (
+        <aside className="chat-panel" id="chat-panel" data-open={chatOpen} inert={!chatOpen}>
           <Suspense fallback={<div className="ai-chat" />}>
             <AiChat
               region={selected ? { level, id: selected.id } : null}
@@ -491,7 +499,10 @@ export default function PshExplorer() {
               onClose={() => setChatOpen(false)}
             />
           </Suspense>
-        )}
+        </aside>
+      )}
+
+      <aside className="panel" id="side-panel">
         <header className="panel-head">
           <img src="/favicon.svg" alt="" width={36} height={36} />
           <div>

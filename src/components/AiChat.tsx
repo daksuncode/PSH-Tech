@@ -6,7 +6,11 @@ import MarkdownText from "./MarkdownText";
 
 const S = pick({
   en: {
-    searchIn: (item: string, shop: string) => `Search ${item} on ${shop}`,
+    searchIn: (item: string, shop: string) => `Search ${item} on ${shop} (opens in a new tab)`,
+    whereToBuy: "Where to buy",
+    searches: "Searches",
+    buyTip:
+      "Prices vary by seller. Compare the specs and warranty, and have a certified installer do the installation and the PLN connection (SLO).",
     suggestions: [
       "My electricity bill is Rp600k a month in Coblong, Bandung. What size system in kWp suits me?",
       "Compare PSH in Kupang and Medan for rooftop solar PV.",
@@ -29,9 +33,15 @@ const S = pick({
     inputLabel: "Question for the assistant",
     send: "Send",
     disclaimer: "AI answers can be wrong. PSH figures and solar PV calculations come from this app's data and calculator.",
+    savedNote: "This chat is saved on this device only, for 7 days.",
+    clear: "Clear chat",
   },
   id: {
-    searchIn: (item: string, shop: string) => `Cari ${item} di ${shop}`,
+    searchIn: (item: string, shop: string) => `Cari ${item} di ${shop} (buka tab baru)`,
+    whereToBuy: "Tempat membeli",
+    searches: "Kata kunci",
+    buyTip:
+      "Harga beda-beda tiap penjual. Bandingkan spesifikasi dan garansinya, lalu pasang dan sambungkan ke PLN (SLO) lewat installer bersertifikat.",
     suggestions: [
       "Tagihan listrikku Rp600 ribu per bulan di Coblong, Bandung. Cocoknya berapa kWp?",
       "Bandingkan PSH Kupang dan Medan untuk PLTS atap.",
@@ -54,43 +64,81 @@ const S = pick({
     inputLabel: "Pertanyaan untuk asisten",
     send: "Kirim",
     disclaimer: "Jawaban AI bisa keliru. Angka PSH dan hitungan PLTS diambil dari data dan kalkulator aplikasi ini.",
+    savedNote: "Percakapan ini hanya disimpan di perangkat ini, selama 7 hari.",
+    clear: "Hapus percakapan",
   },
 });
 
 type Message = ChatTurn & { tools: string[]; products?: ProductSearch[]; error?: string };
 
-/** Marketplace search pages; the product's keywords are appended. */
+/** Marketplace search pages (the product's keywords are appended) and a brand colour for their dot. */
 const SHOPS = [
-  { name: "Tokopedia", url: "https://www.tokopedia.com/search?st=product&q=" },
-  { name: "Shopee", url: "https://shopee.co.id/search?keyword=" },
-  { name: "Google", url: "https://www.google.com/search?udm=28&gl=id&q=" },
+  { name: "Tokopedia", url: "https://www.tokopedia.com/search?st=product&q=", color: "#03ac0e" },
+  { name: "Shopee", url: "https://shopee.co.id/search?keyword=", color: "#ee4d2d" },
+  { name: "Google", url: "https://www.google.com/search?udm=28&gl=id&q=", color: "#4285f4" },
 ] as const;
+
+/**
+ * 24×24 line icons per kind of equipment, picked from the card's name and keywords. Panel comes last:
+ * accessories are searched as "mounting panel surya", "kabel panel surya" and so on.
+ */
+const ICONS = [
+  { match: /inverter/i, d: "M5 4h14v16H5zM8 12c1-2 2-2 3 0s2 2 3 0M8 8h8" },
+  { match: /bat(t)?er|lifepo|aki/i, d: "M6 7h12v13H6zM10 4h4v3M12 11v5M9.5 13.5h5" },
+  { match: /kabel|cable|mc4|connector|konektor/i, d: "M4 18c4 0 4-12 8-12s4 12 8 12M4 18h2M18 18h2" },
+  { match: /mount|rel|rail|bracket|rangka|clamp/i, d: "M3 9h18M3 15h18M7 9v6M17 9v6" },
+  { match: /panel|modul/i, d: "M3 6h18l-2 12H5zM4 12h16M9 6l-1 12M15 6l1 12" },
+];
+const BOX = "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8";
+
+function ProductIcon({ text }: { text: string }) {
+  const d = ICONS.find((i) => i.match.test(text))?.d ?? BOX;
+  return (
+    <span className="shop-icon" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+        <path d={d} />
+      </svg>
+    </span>
+  );
+}
 
 function ProductCards({ items }: { items: ProductSearch[] }) {
   return (
-    <ul className="shop-list">
-      {items.map((it, i) => (
-        <li key={i} className="card">
-          <div>
-            <strong>{it.nama}</strong>
-            {it.jumlah && <div className="muted small">{it.jumlah}</div>}
-          </div>
-          <div className="shop-links">
-            {SHOPS.map((s) => (
-              <a
-                key={s.name}
-                href={s.url + encodeURIComponent(it.kata_kunci)}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={S.searchIn(it.nama, s.name)}
-              >
-                {s.name}
-              </a>
-            ))}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <section className="shop" aria-label={S.whereToBuy}>
+      <h4 className="shop-title">{S.whereToBuy}</h4>
+      <ul className="shop-list">
+        {items.map((it, i) => (
+          <li key={i} className="shop-item">
+            <div className="shop-item-head">
+              <ProductIcon text={`${it.nama} ${it.kata_kunci}`} />
+              <div className="shop-name">
+                <strong>{it.nama}</strong>
+                <span className="muted small">
+                  {S.searches}: “{it.kata_kunci}”
+                </span>
+              </div>
+              {it.jumlah && <span className="shop-qty">{it.jumlah}</span>}
+            </div>
+            <div className="shop-links">
+              {SHOPS.map((s) => (
+                <a
+                  key={s.name}
+                  href={s.url + encodeURIComponent(it.kata_kunci)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={S.searchIn(it.nama, s.name)}
+                  style={{ "--brand": s.color } as React.CSSProperties}
+                >
+                  {s.name}
+                  <span aria-hidden="true">↗</span>
+                </a>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="shop-tip muted small">{S.buyTip}</p>
+    </section>
   );
 }
 
@@ -101,6 +149,35 @@ type Props = {
 };
 
 /** Text-only history for the API: last turns that fit the limit, errors dropped. */
+// The conversation is cached in this browser only (never on the server) so it survives a reload or a
+// return visit. Text, tool labels and product cards only; bill photos never pass through the chat.
+const STORE_KEY = "psh-chat";
+const STORE_DAYS = 7;
+
+function loadChat(): Message[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null") as { savedAt: number; messages: Message[] } | null;
+    if (!saved || Date.now() - saved.savedAt > STORE_DAYS * 864e5 || !Array.isArray(saved.messages)) {
+      localStorage.removeItem(STORE_KEY);
+      return [];
+    }
+    return saved.messages;
+  } catch {
+    return []; // storage blocked (private mode) or unreadable: start fresh
+  }
+}
+
+function saveChat(messages: Message[]) {
+  try {
+    // Finished turns only, the same window the API accepts.
+    const keep = messages.filter((m) => m.content.trim() || m.products?.length).slice(-LIMITS.maxTurns);
+    if (keep.length === 0) localStorage.removeItem(STORE_KEY);
+    else localStorage.setItem(STORE_KEY, JSON.stringify({ savedAt: Date.now(), messages: keep }));
+  } catch {
+    // Full or blocked storage only means the chat isn't remembered.
+  }
+}
+
 function history(messages: Message[]): ChatTurn[] {
   return messages
     .filter((m) => m.content.trim() && !m.error)
@@ -109,13 +186,23 @@ function history(messages: Message[]): ChatTurn[] {
 }
 
 export default function AiChat({ region, regionName, onClose }: Props) {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<Message[]>(loadChat);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  // Save once an answer has finished streaming, not on every token.
+  useEffect(() => {
+    if (!busy) saveChat(messages);
+  }, [messages, busy]);
+
+  function clearChat() {
+    abortRef.current?.abort();
+    setMessages([]);
+    saveChat([]);
+  }
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages]);
@@ -183,9 +270,18 @@ export default function AiChat({ region, regionName, onClose }: Props) {
             {regionName ? S.context(regionName) : S.tagline}
           </span>
         </div>
-        <button type="button" className="icon-button" onClick={onClose} aria-label={S.close}>
-          ×
-        </button>
+        <div className="ai-chat-actions">
+          {messages.length > 0 && (
+            <button type="button" className="icon-button" onClick={clearChat} aria-label={S.clear} title={S.clear}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
+            </button>
+          )}
+          <button type="button" className="icon-button" onClick={onClose} aria-label={S.close} title={S.close}>
+            ×
+          </button>
+        </div>
       </header>
 
       <div className="ai-chat-messages" ref={listRef} aria-live="polite">
@@ -233,12 +329,14 @@ export default function AiChat({ region, regionName, onClose }: Props) {
           maxLength={LIMITS.maxUserChars}
           aria-label={S.inputLabel}
         />
-        <button type="submit" disabled={busy || !input.trim()}>
-          {S.send}
+        <button type="submit" disabled={busy || !input.trim()} aria-label={S.send} title={S.send}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
         </button>
       </form>
       <p className="muted small ai-disclaimer">
-        {S.disclaimer}
+        {S.disclaimer} {S.savedNote}
       </p>
     </section>
   );

@@ -2,7 +2,8 @@
 // tools, streamed to the browser as server-sent events.
 
 import Anthropic from "@anthropic-ai/sdk";
-import type { ChatRequest, StreamEvent } from "../../../shared/protocol";
+import type { ChatRequest, ProductSearch, StreamEvent } from "../../../shared/protocol";
+import { DEFAULTS } from "../../../shared/solar";
 import { addUsage, claudeClient, echoableContent, fallbackParams, modelFor, usedFallback } from "../claude";
 import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
@@ -10,7 +11,7 @@ import { type ChatMessage, complete, parseJson, providerFor } from "../openai";
 import { type Lang, inLang, tr } from "../i18n";
 import { CHAT_SYSTEM } from "../prompts";
 import { regionLabel } from "../regions";
-import { TOOLS, TOOL_LABELS, isToolName, runTool } from "../tools";
+import { TOOLS, TOOL_LABELS, type ToolOutcome, isToolName, runTool } from "../tools";
 
 /** LLM requests per user message (tool round trips included). */
 const MAX_LLM_CALLS = 4;
@@ -58,22 +59,58 @@ export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, sen
     }
   }
 
-  if (providerFor(model) === "anthropic") await claudeChat(env, model, turns, context, m, send, lang);
-  else await openaiChat(env, model, turns, context, m, send, lang);
+  /** The last successful hitung_plts result, for the shopping cards. */
+  let plan: SizedPlan | null = null;
+  const tool: ToolRunner = async (name, input) => {
+    if (isToolName(name)) m.tools[name]++;
+    await send({ type: "tool", name, label: isToolName(name) ? TOOL_LABELS[name] : name });
+    const out = await runTool(env, name, input);
+    if (out.products) await send({ type: "products", items: out.products });
+    if (name === "hitung_plts" && !out.isError) {
+      const wp = (input as { daya_panel_wp?: number } | null)?.daya_panel_wp ?? DEFAULTS.dayaPanelWp;
+      plan = { ...(JSON.parse(out.content) as Omit<SizedPlan, "wp">), wp };
+    }
+    return out;
+  };
+
+  if (providerFor(model) === "anthropic") await claudeChat(env, model, turns, context, m, send, lang, tool);
+  else await openaiChat(env, model, turns, context, m, send, lang, tool);
   // A refusal already sent its error event.
-  if (m.outcome !== "refusal") await send({ type: "done", stopReason: m.stopReason || null });
+  if (m.outcome === "refusal") return;
+  // A sized system always gets "where to buy" links, built here from the calculator's numbers rather
+  // than left to the model, unless it already chose products itself.
+  if (plan && m.tools.cari_produk === 0) await send({ type: "products", items: planProducts(plan, lang) });
+  await send({ type: "done", stopReason: m.stopReason || null });
 }
 
-/** Runs one tool call, reporting it to the browser and the metrics. */
-async function callTool(env: Env, name: string, input: unknown, m: RequestMetrics, send: Send) {
-  if (isToolName(name)) m.tools[name]++;
-  await send({ type: "tool", name, label: isToolName(name) ? TOOL_LABELS[name] : name });
-  const out = await runTool(env, name, input);
-  if (out.products) await send({ type: "products", items: out.products });
-  return out;
+type ToolRunner = (name: string, input: unknown) => Promise<ToolOutcome>;
+
+type SizedPlan = { jumlah_panel: number; inverter_on_grid_kw: number; jumlah_inverter: number; wp: number };
+
+/** Panel, inverter and mounting cards for a hitung_plts result; names in the UI language, keywords Indonesian. */
+export function planProducts(p: SizedPlan, lang: Lang): ProductSearch[] {
+  const kw = String(p.inverter_on_grid_kw);
+  const kwLabel = lang === "id" ? kw.replace(".", ",") : kw;
+  return [
+    {
+      nama: tr(lang, { en: `Solar panel ${p.wp} Wp`, id: `Panel surya ${p.wp} Wp` }),
+      jumlah: tr(lang, { en: `${p.jumlah_panel} panels`, id: `${p.jumlah_panel} keping` }),
+      kata_kunci: `panel surya ${p.wp}wp`,
+    },
+    {
+      nama: tr(lang, { en: `On-grid inverter ${kwLabel} kW`, id: `Inverter on-grid ${kwLabel} kW` }),
+      jumlah: tr(lang, { en: p.jumlah_inverter === 1 ? "1 unit" : `${p.jumlah_inverter} units`, id: `${p.jumlah_inverter} unit` }),
+      kata_kunci: `inverter on grid ${kw} kw`,
+    },
+    {
+      nama: tr(lang, { en: "Roof mounting rails & clamps", id: "Rel & klem mounting atap" }),
+      jumlah: tr(lang, { en: `for ${p.jumlah_panel} panels`, id: `untuk ${p.jumlah_panel} panel` }),
+      kata_kunci: "mounting panel surya atap",
+    },
+  ];
 }
 
-async function claudeChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send, lang: Lang) {
+async function claudeChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send, lang: Lang, tool: ToolRunner) {
   const client = claudeClient(env);
   const messages: BetaMessageParam[] = turns.map((t) => ({ role: t.role, content: t.content }));
   // Mid-conversation system message: app context without touching the cached
@@ -130,7 +167,7 @@ async function claudeChat(env: Env, model: string, turns: Turn[], context: strin
     // Parallel calls are answered together in one user message.
     const results = await Promise.all(
       toolUses.map(async (tu): Promise<Anthropic.Beta.Messages.BetaToolResultBlockParam> => {
-        const out = await callTool(env, tu.name, tu.input, m, send);
+        const out = await tool(tu.name, tu.input);
         return { type: "tool_result", tool_use_id: tu.id, content: out.content, is_error: out.isError };
       }),
     );
@@ -144,7 +181,7 @@ async function claudeChat(env: Env, model: string, turns: Turn[], context: strin
 }
 
 /** Same loop for GPT, Gemini, DeepSeek and OpenRouter over /chat/completions. */
-async function openaiChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send, lang: Lang) {
+async function openaiChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send, lang: Lang, tool: ToolRunner) {
   const system = inLang(CHAT_SYSTEM, lang);
   const messages: ChatMessage[] = [
     // Region context in its own message so the system prompt stays a cacheable prefix.
@@ -179,7 +216,7 @@ async function openaiChat(env: Env, model: string, turns: Turn[], context: strin
     });
     const results = await Promise.all(
       r.toolCalls.map(async (tc): Promise<ChatMessage> => {
-        const out = await callTool(env, tc.function.name, parseJson(tc.function.arguments), m, send);
+        const out = await tool(tc.function.name, parseJson(tc.function.arguments));
         return { role: "tool", tool_call_id: tc.id, content: out.content };
       }),
     );
