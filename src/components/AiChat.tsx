@@ -33,6 +33,8 @@ const S = pick({
     inputLabel: "Question for the assistant",
     send: "Send",
     disclaimer: "AI answers can be wrong. PSH figures and solar PV calculations come from this app's data and calculator.",
+    savedNote: "This chat is saved on this device only, for 7 days.",
+    clear: "Clear chat",
   },
   id: {
     searchIn: (item: string, shop: string) => `Cari ${item} di ${shop} (buka tab baru)`,
@@ -62,6 +64,8 @@ const S = pick({
     inputLabel: "Pertanyaan untuk asisten",
     send: "Kirim",
     disclaimer: "Jawaban AI bisa keliru. Angka PSH dan hitungan PLTS diambil dari data dan kalkulator aplikasi ini.",
+    savedNote: "Percakapan ini hanya disimpan di perangkat ini, selama 7 hari.",
+    clear: "Hapus percakapan",
   },
 });
 
@@ -145,6 +149,35 @@ type Props = {
 };
 
 /** Text-only history for the API: last turns that fit the limit, errors dropped. */
+// The conversation is cached in this browser only (never on the server) so it survives a reload or a
+// return visit. Text, tool labels and product cards only; bill photos never pass through the chat.
+const STORE_KEY = "psh-chat";
+const STORE_DAYS = 7;
+
+function loadChat(): Message[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null") as { savedAt: number; messages: Message[] } | null;
+    if (!saved || Date.now() - saved.savedAt > STORE_DAYS * 864e5 || !Array.isArray(saved.messages)) {
+      localStorage.removeItem(STORE_KEY);
+      return [];
+    }
+    return saved.messages;
+  } catch {
+    return []; // storage blocked (private mode) or unreadable: start fresh
+  }
+}
+
+function saveChat(messages: Message[]) {
+  try {
+    // Finished turns only, the same window the API accepts.
+    const keep = messages.filter((m) => m.content.trim() || m.products?.length).slice(-LIMITS.maxTurns);
+    if (keep.length === 0) localStorage.removeItem(STORE_KEY);
+    else localStorage.setItem(STORE_KEY, JSON.stringify({ savedAt: Date.now(), messages: keep }));
+  } catch {
+    // Full or blocked storage only means the chat isn't remembered.
+  }
+}
+
 function history(messages: Message[]): ChatTurn[] {
   return messages
     .filter((m) => m.content.trim() && !m.error)
@@ -153,13 +186,23 @@ function history(messages: Message[]): ChatTurn[] {
 }
 
 export default function AiChat({ region, regionName, onClose }: Props) {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<Message[]>(loadChat);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  // Save once an answer has finished streaming, not on every token.
+  useEffect(() => {
+    if (!busy) saveChat(messages);
+  }, [messages, busy]);
+
+  function clearChat() {
+    abortRef.current?.abort();
+    setMessages([]);
+    saveChat([]);
+  }
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages]);
@@ -227,9 +270,18 @@ export default function AiChat({ region, regionName, onClose }: Props) {
             {regionName ? S.context(regionName) : S.tagline}
           </span>
         </div>
-        <button type="button" className="icon-button" onClick={onClose} aria-label={S.close}>
-          ×
-        </button>
+        <div className="ai-chat-actions">
+          {messages.length > 0 && (
+            <button type="button" className="icon-button" onClick={clearChat} aria-label={S.clear} title={S.clear}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
+            </button>
+          )}
+          <button type="button" className="icon-button" onClick={onClose} aria-label={S.close} title={S.close}>
+            ×
+          </button>
+        </div>
       </header>
 
       <div className="ai-chat-messages" ref={listRef} aria-live="polite">
@@ -284,7 +336,7 @@ export default function AiChat({ region, regionName, onClose }: Props) {
         </button>
       </form>
       <p className="muted small ai-disclaimer">
-        {S.disclaimer}
+        {S.disclaimer} {S.savedNote}
       </p>
     </section>
   );

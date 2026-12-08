@@ -774,6 +774,8 @@ button.secondary {
   padding: 20px 24px 14px;
   border-bottom: 1px solid var(--border);
 }
+.ai-chat-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.ai-chat-actions svg { display: block; }
 .icon-button {
   font-size: 1.4rem;
   line-height: 1;
