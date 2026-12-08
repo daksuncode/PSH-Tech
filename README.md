@@ -57,8 +57,8 @@ Notes:
 
 ## Stack
 
-React + Vite (TypeScript) and MapLibre GL JS on the frontend, hosted on Cloudflare Pages. A Cloudflare Worker serves
-the `/api/*` routes (Hono; Claude, GPT, Gemini or DeepSeek). Per-request metrics go to Workers
+React + Vite (TypeScript) and MapLibre GL JS on the frontend. One Cloudflare Worker serves the
+static build and the `/api/*` routes (Hono; Claude, GPT, Gemini or DeepSeek). Per-request metrics go to Workers
 Analytics Engine and are monitored in Grafana (`monitoring/`).
 
 ## Running locally
@@ -125,14 +125,13 @@ output so the Cloudflare build doesn't need to download anything.
 
 ## Deploying to Cloudflare
 
-Production is <https://psht.kohi-labs.com>: the frontend on **Cloudflare Pages** (project
-`psh-tech`, custom domain `psht.kohi-labs.com`) and the API on the **Worker** `psh-tech`, routed
-at `psht.kohi-labs.com/api/*`. Same hostname, so the frontend calls `/api` with no CORS. The
-Worker keeps the `dist` assets binding because it reads the region index from it.
+Production is <https://psht.kohi-labs.com>, the custom domain of the Worker `psh-tech` in the
+KohiLabs account. The frontend is served as Workers static assets (Cloudflare's current form of
+Pages: asset requests are free and skip the Worker code); only `/api/*` runs the Worker.
 
 ```bash
 npx wrangler login
-npm run deploy     # build, deploy the Worker, then upload dist to Pages
+npm run deploy     # build and deploy
 ```
 
 After the first deploy, set the API key once:

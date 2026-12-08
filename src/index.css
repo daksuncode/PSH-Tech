@@ -14,6 +14,10 @@
   color-scheme: light;
 }
 
+/* Thin scrollbars that only show while hovering or scrolling a scrollable area. */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover, *:focus-within { scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent; }
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #141413;
