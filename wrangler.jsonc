@@ -4,13 +4,11 @@
   // KohiLabs account, which holds the kohi-labs.com zone.
   "account_id": "fccdbeb05cb96c17557497b18fe357b7",
   "main": "worker/src/index.ts",
-  // The frontend is on Cloudflare Pages (project psh-tech) at psht.kohi-labs.com;
-  // this Worker only takes /api/* on the same hostname, so no CORS is needed.
-  "routes": [{ "pattern": "psht.kohi-labs.com/api/*", "zone_name": "kohi-labs.com" }],
+  "routes": [{ "pattern": "psht.kohi-labs.com", "custom_domain": true }],
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  // The built app, still bound so worker/src/regions.ts can read public/data/index/.
-  // Also serves the whole app on psh-tech.<account>.workers.dev (SPA fallback).
+  // The built app in ./dist, served as static assets (free, no Worker invocation).
+  // Only /api/* runs the Worker code first; everything else gets the SPA fallback.
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
