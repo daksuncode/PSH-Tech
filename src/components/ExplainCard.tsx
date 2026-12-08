@@ -1,5 +1,11 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { streamAi } from "../lib/ai";
+import { pick } from "../lib/i18n";
+
+const S = pick({
+  en: { busy: "Writing the explanation…" },
+  id: { busy: "Menyusun penjelasan…" },
+});
 
 // The markdown renderer is only needed once an explanation arrives.
 const MarkdownText = lazy(() => import("./MarkdownText"));
@@ -58,7 +64,7 @@ export default function ExplainCard({ path, body, resetKey, label }: Props) {
           {label}
         </button>
       )}
-      {busy && !text && <p className="muted small">Menyusun penjelasan…</p>}
+      {busy && !text && <p className="muted small">{S.busy}</p>}
       {text && (
         <Suspense fallback={<p className="explain-text">{text}</p>}>
           <MarkdownText text={text} className="explain-text" />

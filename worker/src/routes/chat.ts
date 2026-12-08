@@ -7,6 +7,7 @@ import { addUsage, claudeClient, echoableContent, fallbackParams, modelFor, used
 import type { Env } from "../env";
 import type { RequestMetrics } from "../metrics";
 import { type ChatMessage, complete, parseJson, providerFor } from "../openai";
+import { type Lang, inLang, tr } from "../i18n";
 import { CHAT_SYSTEM } from "../prompts";
 import { regionLabel } from "../regions";
 import { TOOLS, TOOL_LABELS, isToolName, runTool } from "../tools";
@@ -23,10 +24,13 @@ const OPENAI_TOOLS = TOOLS.map((t) => ({
   function: { name: t.name, description: t.description, parameters: t.input_schema },
 }));
 
-const STOPPED_TEXT = "\n\n_(Dihentikan karena terlalu banyak langkah. Coba persempit pertanyaannya.)_";
-const REFUSAL_TEXT = "Maaf, aku tidak bisa membantu permintaan itu.";
+const STOPPED_TEXT = {
+  en: "\n\n_(Stopped after too many steps. Try a narrower question.)_",
+  id: "\n\n_(Dihentikan karena terlalu banyak langkah. Coba persempit pertanyaannya.)_",
+};
+const REFUSAL_TEXT = { en: "Sorry, I can't help with that request.", id: "Maaf, aku tidak bisa membantu permintaan itu." };
 
-export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, send: Send): Promise<void> {
+export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, send: Send, lang: Lang = "en"): Promise<void> {
   const model = modelFor(env);
   m.model = model;
 
@@ -44,8 +48,8 @@ export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, sen
     }
   }
 
-  if (providerFor(model) === "anthropic") await claudeChat(env, model, turns, context, m, send);
-  else await openaiChat(env, model, turns, context, m, send);
+  if (providerFor(model) === "anthropic") await claudeChat(env, model, turns, context, m, send, lang);
+  else await openaiChat(env, model, turns, context, m, send, lang);
   // A refusal already sent its error event.
   if (m.outcome !== "refusal") await send({ type: "done", stopReason: m.stopReason || null });
 }
@@ -54,10 +58,12 @@ export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, sen
 async function callTool(env: Env, name: string, input: unknown, m: RequestMetrics, send: Send) {
   if (isToolName(name)) m.tools[name]++;
   await send({ type: "tool", name, label: isToolName(name) ? TOOL_LABELS[name] : name });
-  return runTool(env, name, input);
+  const out = await runTool(env, name, input);
+  if (out.products) await send({ type: "products", items: out.products });
+  return out;
 }
 
-async function claudeChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send) {
+async function claudeChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send, lang: Lang) {
   const client = claudeClient(env);
   const messages: BetaMessageParam[] = turns.map((t) => ({ role: t.role, content: t.content }));
   // Mid-conversation system message: app context without touching the cached
@@ -70,7 +76,7 @@ async function claudeChat(env: Env, model: string, turns: Turn[], context: strin
       max_tokens: 16000,
       thinking: { type: "adaptive" },
       output_config: { effort: "medium" },
-      system: [{ type: "text", text: CHAT_SYSTEM, cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: inLang(CHAT_SYSTEM, lang), cache_control: { type: "ephemeral" } }],
       tools: TOOLS,
       messages,
       ...fallbackParams(model),
@@ -93,7 +99,7 @@ async function claudeChat(env: Env, model: string, turns: Turn[], context: strin
     // A refusal can cut a tool call off mid-input: never run that turn's tools.
     if (message.stop_reason === "refusal") {
       m.fail("refusal");
-      await send({ type: "error", message: REFUSAL_TEXT });
+      await send({ type: "error", message: tr(lang, REFUSAL_TEXT) });
       return;
     }
 
@@ -122,15 +128,16 @@ async function claudeChat(env: Env, model: string, turns: Turn[], context: strin
 
     if (call === MAX_LLM_CALLS - 1) {
       m.stopReason = "max_llm_calls";
-      await send({ type: "text", text: STOPPED_TEXT });
+      await send({ type: "text", text: tr(lang, STOPPED_TEXT) });
     }
   }
 }
 
 /** Same loop for GPT, Gemini and DeepSeek over /chat/completions. */
-async function openaiChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send) {
+async function openaiChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send, lang: Lang) {
+  const system = inLang(CHAT_SYSTEM, lang);
   const messages: ChatMessage[] = [
-    { role: "system", content: context ? `${CHAT_SYSTEM}\n\n${context}` : CHAT_SYSTEM },
+    { role: "system", content: context ? `${system}\n\n${context}` : system },
     ...turns.map((t) => ({ role: t.role, content: t.content })),
   ];
   const onText = async (text: string) => {
@@ -145,7 +152,7 @@ async function openaiChat(env: Env, model: string, turns: Turn[], context: strin
 
     if (r.finishReason === "content_filter") {
       m.fail("refusal");
-      await send({ type: "error", message: REFUSAL_TEXT });
+      await send({ type: "error", message: tr(lang, REFUSAL_TEXT) });
       return;
     }
     if (r.toolCalls.length === 0) break;
@@ -168,7 +175,7 @@ async function openaiChat(env: Env, model: string, turns: Turn[], context: strin
 
     if (call === MAX_LLM_CALLS - 1) {
       m.stopReason = "max_llm_calls";
-      await send({ type: "text", text: STOPPED_TEXT });
+      await send({ type: "text", text: tr(lang, STOPPED_TEXT) });
     }
   }
 }

@@ -10,11 +10,12 @@ import { feature } from "topojson-client";
 import { gsaMonthlyEstimate } from "../../shared/gsa";
 import { PLN_TARIFF_B2, PLN_TARIFF_I3, PLN_TARIFF_R1 } from "../../shared/tariff";
 import type { TrendMonth } from "../../shared/protocol";
+import { pick } from "./i18n";
 
-export const MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-  "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
-] as const;
+export const MONTHS: readonly string[] = pick({
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  id: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"],
+});
 
 export const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -30,10 +31,10 @@ export type Climatology = {
 /** Administrative level shown on the map. */
 export type Level = "kabupaten" | "kecamatan";
 
-export const LEVEL_LABEL: Record<Level, string> = {
-  kabupaten: "Kabupaten/Kota",
-  kecamatan: "Kecamatan",
-};
+export const LEVEL_LABEL: Record<Level, string> = pick({
+  en: { kabupaten: "Regency/City", kecamatan: "District" },
+  id: { kabupaten: "Kabupaten/Kota", kecamatan: "Kecamatan" },
+});
 
 /** Data shown on the map; "diff" is Global Solar Atlas minus NASA POWER. */
 export type Source = "nasa" | "gsa" | "diff";
@@ -41,7 +42,7 @@ export type Source = "nasa" | "gsa" | "diff";
 export const SOURCE_LABEL: Record<Source, string> = {
   nasa: "NASA POWER",
   gsa: "Global Solar Atlas",
-  diff: "Selisih (GSA − NASA)",
+  diff: pick({ en: "Difference (GSA − NASA)", id: "Selisih (GSA − NASA)" }),
 };
 
 /**
@@ -192,7 +193,7 @@ export const NO_DATA_COLOR = "#c9c7c1";
 export const rampFor = (source: Source) => (source === "diff" ? DIFF_RAMP : PSH_RAMP);
 
 export function periodLabel(period: Period): string {
-  return period === 0 ? "Rata-rata tahunan" : MONTHS[period - 1];
+  return period === 0 ? pick({ en: "Annual average", id: "Rata-rata tahunan" }) : MONTHS[period - 1];
 }
 
 export function periodValue(c: Climatology, period: Period): number {
@@ -369,6 +370,8 @@ export type SystemPreset = {
   /** m² of roof or land per 550 Wp panel, spacing included. */
   areaPerPanel: number;
   areaLabel: string;
+  /** Rooftop (roof type and frame apply) rather than a ground-mounted plot. */
+  onRoof: boolean;
   /** Scales the Faiman heat-loss coefficients: panels close to a roof run hotter than open racks. */
   cooling: number;
   /** Share of use while the sun is up: homes use most at night, offices by day, factories in shifts. */
@@ -378,38 +381,44 @@ export type SystemPreset = {
 // Calibration knobs: typical Indonesian market figures, all editable in the calculator.
 export const SYSTEMS: Record<SystemType, SystemPreset> = {
   rumah: {
-    label: "Rumah",
-    hint: "Atap rumah, 1–10 kWp",
+    label: pick({ en: "Home", id: "Rumah" }),
+    hint: pick({ en: "House roof, 1–10 kWp", id: "Atap rumah, 1–10 kWp" }),
     tarif: PLN_TARIFF_R1,
-    tarifLabel: "R-1 rumah tangga 1.300–2.200 VA",
+    tarifLabel: pick({ en: "R-1 household 1,300–2,200 VA", id: "R-1 rumah tangga 1.300–2.200 VA" }),
     biayaPerKwp: 14_000_000,
     defaultBill: 500_000,
     areaPerPanel: 2.6,
-    areaLabel: "atap",
+    areaLabel: pick({ en: "roof", id: "atap" }),
+    onRoof: true,
     cooling: 0.8,
     daytimeShare: 0.4,
   },
   komersial: {
-    label: "Komersial",
-    hint: "Ruko, kantor, gudang, 10–200 kWp",
+    label: pick({ en: "Commercial", id: "Komersial" }),
+    hint: pick({ en: "Shophouse, office, warehouse, 10–200 kWp", id: "Ruko, kantor, gudang, 10–200 kWp" }),
     tarif: PLN_TARIFF_B2,
-    tarifLabel: "B-2 bisnis 6.600 VA–200 kVA",
+    tarifLabel: pick({ en: "B-2 business 6,600 VA–200 kVA", id: "B-2 bisnis 6.600 VA–200 kVA" }),
     biayaPerKwp: 11_000_000,
     defaultBill: 10_000_000,
     areaPerPanel: 2.6,
-    areaLabel: "atap",
+    areaLabel: pick({ en: "roof", id: "atap" }),
+    onRoof: true,
     cooling: 0.9,
     daytimeShare: 0.75,
   },
   "skala-besar": {
-    label: "Skala besar",
-    hint: "Di lahan, untuk industri, ≥500 kWp",
+    label: pick({ en: "Large scale", id: "Skala besar" }),
+    hint: pick({ en: "Ground-mounted, for industry, ≥500 kWp", id: "Di lahan, untuk industri, ≥500 kWp" }),
     tarif: PLN_TARIFF_I3,
-    tarifLabel: "I-3 industri di atas 200 kVA, luar waktu beban puncak",
+    tarifLabel: pick({
+      en: "I-3 industrial above 200 kVA, off-peak rate",
+      id: "I-3 industri di atas 200 kVA, luar waktu beban puncak",
+    }),
     biayaPerKwp: 9_000_000,
     defaultBill: 200_000_000,
     areaPerPanel: 5.5,
-    areaLabel: "lahan",
+    areaLabel: pick({ en: "land", id: "lahan" }),
+    onRoof: false,
     cooling: 1,
     daytimeShare: 0.6,
   },

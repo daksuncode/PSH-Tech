@@ -62,10 +62,14 @@ export type BillReading = {
 
 export type BillResponse = { reading: BillReading } | { error: string };
 
+/** A product the assistant suggests looking up; the browser turns it into marketplace search links. */
+export type ProductSearch = { nama: string; jumlah: string | null; kata_kunci: string };
+
 /** One server-sent event on /api/chat, /api/explain and /api/outlook (JSON in the data field). */
 export type StreamEvent =
   | { type: "text"; text: string }
   | { type: "tool"; name: string; label: string }
+  | { type: "products"; items: ProductSearch[] }
   | { type: "done"; stopReason: string | null }
   | { type: "error"; message: string };
 

@@ -2,13 +2,32 @@
 
 import { useEffect, useState } from "react";
 import type { BillMediaType, BillReading, BillResponse, StreamEvent } from "../../shared/protocol";
+import { lang, pick } from "./i18n";
+
+/** The Worker answers and reports errors in the language sent here. */
+const HEADERS = { "content-type": "application/json", "accept-language": lang };
+
+const S = pick({
+  en: {
+    busy: "Too many requests. Please try again shortly.",
+    status: (n: number) => `The server replied ${n}.`,
+    unreachable: "Can't reach the server.",
+    notImage: "This file can't be opened as an image.",
+  },
+  id: {
+    busy: "Terlalu banyak permintaan. Coba lagi sebentar lagi.",
+    status: (n: number) => `Server membalas ${n}.`,
+    unreachable: "Tidak bisa menghubungi server.",
+    notImage: "File ini tidak bisa dibuka sebagai gambar.",
+  },
+});
 
 const API = `${import.meta.env.BASE_URL}api`;
 
 async function errorMessage(res: Response): Promise<string> {
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
   if (body?.error) return body.error;
-  return res.status === 429 ? "Terlalu banyak permintaan. Coba lagi sebentar lagi." : `Server membalas ${res.status}.`;
+  return res.status === 429 ? S.busy : S.status(res.status);
 }
 
 /**
@@ -26,13 +45,13 @@ export async function streamAi(
   try {
     res = await fetch(`${API}/${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: HEADERS,
       body: JSON.stringify(body),
       signal,
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    onEvent({ type: "error", message: "Tidak bisa menghubungi server." });
+    onEvent({ type: "error", message: S.unreachable });
     return;
   }
   if (!res.ok || !res.body) {
@@ -86,17 +105,17 @@ export async function readBillPhoto(file: File): Promise<BillReading> {
   try {
     image = await prepareImage(file);
   } catch {
-    throw new Error("File ini tidak bisa dibuka sebagai gambar.");
+    throw new Error(S.notImage);
   }
   let res: Response;
   try {
     res = await fetch(`${API}/bill`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: HEADERS,
       body: JSON.stringify({ image: image.data, mediaType: image.mediaType }),
     });
   } catch {
-    throw new Error("Tidak bisa menghubungi server.");
+    throw new Error(S.unreachable);
   }
   const body = (await res.json().catch(() => null)) as BillResponse | null;
   if (!res.ok || !body || "error" in body) {

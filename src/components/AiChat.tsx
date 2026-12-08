@@ -1,15 +1,98 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { LIMITS, type ChatTurn, type RegionRef } from "../../shared/protocol";
+import { LIMITS, type ChatTurn, type ProductSearch, type RegionRef } from "../../shared/protocol";
 import { streamAi } from "../lib/ai";
+import { pick } from "../lib/i18n";
 import MarkdownText from "./MarkdownText";
 
-type Message = ChatTurn & { tools: string[]; error?: string };
+const S = pick({
+  en: {
+    searchIn: (item: string, shop: string) => `Search ${item} on ${shop}`,
+    suggestions: [
+      "My electricity bill is Rp600k a month in Coblong, Bandung. What size system in kWp suits me?",
+      "Compare PSH in Kupang and Medan for rooftop solar PV.",
+      "Why do NASA and Global Solar Atlas give different numbers?",
+      "My bill is Rp1 million a month. Which panels and inverter should I look for?",
+    ],
+    tools: {
+      cari_wilayah: "Looking up region data",
+      hitung_plts: "Calculating the PV system",
+      cari_produk: "Finding products",
+    } as Record<string, string>,
+    title: "Solar PV assistant",
+    context: (name: string) => `Context: ${name}`,
+    tagline: "Ask about solar panels where you live",
+    close: "Close assistant",
+    intro:
+      "I can look up your area's PSH, work out the size, cost and payback of a rooftop solar PV system, and find the equipment on marketplaces.",
+    thinking: "Thinking…",
+    placeholder: "Type a question…",
+    inputLabel: "Question for the assistant",
+    send: "Send",
+    disclaimer: "AI answers can be wrong. PSH figures and solar PV calculations come from this app's data and calculator.",
+  },
+  id: {
+    searchIn: (item: string, shop: string) => `Cari ${item} di ${shop}`,
+    suggestions: [
+      "Tagihan listrikku Rp600 ribu per bulan di Coblong, Bandung. Cocoknya berapa kWp?",
+      "Bandingkan PSH Kupang dan Medan untuk PLTS atap.",
+      "Kenapa angka NASA dan Global Solar Atlas bisa berbeda?",
+      "Tagihanku Rp1 juta per bulan. Panel dan inverter apa yang perlu kucari?",
+    ],
+    tools: {
+      cari_wilayah: "Mencari data wilayah",
+      hitung_plts: "Menghitung kebutuhan PLTS",
+      cari_produk: "Mencari produk",
+    },
+    title: "Asisten PLTS",
+    context: (name: string) => `Konteks: ${name}`,
+    tagline: "Tanya soal panel surya di lokasimu",
+    close: "Tutup asisten",
+    intro:
+      "Aku bisa mencari PSH wilayahmu, menghitung kapasitas, biaya, serta balik modal PLTS atap, dan mencarikan perangkatnya di marketplace.",
+    thinking: "Sedang berpikir…",
+    placeholder: "Tulis pertanyaan…",
+    inputLabel: "Pertanyaan untuk asisten",
+    send: "Kirim",
+    disclaimer: "Jawaban AI bisa keliru. Angka PSH dan hitungan PLTS diambil dari data dan kalkulator aplikasi ini.",
+  },
+});
 
-const SUGGESTIONS = [
-  "Tagihan listrikku Rp600 ribu per bulan di Coblong, Bandung. Cocoknya berapa kWp?",
-  "Bandingkan PSH Kupang dan Medan untuk PLTS atap.",
-  "Kenapa angka NASA dan Global Solar Atlas bisa berbeda?",
-];
+type Message = ChatTurn & { tools: string[]; products?: ProductSearch[]; error?: string };
+
+/** Marketplace search pages; the product's keywords are appended. */
+const SHOPS = [
+  { name: "Tokopedia", url: "https://www.tokopedia.com/search?st=product&q=" },
+  { name: "Shopee", url: "https://shopee.co.id/search?keyword=" },
+  { name: "Google", url: "https://www.google.com/search?udm=28&gl=id&q=" },
+] as const;
+
+function ProductCards({ items }: { items: ProductSearch[] }) {
+  return (
+    <ul className="shop-list">
+      {items.map((it, i) => (
+        <li key={i} className="card">
+          <div>
+            <strong>{it.nama}</strong>
+            {it.jumlah && <div className="muted small">{it.jumlah}</div>}
+          </div>
+          <div className="shop-links">
+            {SHOPS.map((s) => (
+              <a
+                key={s.name}
+                href={s.url + encodeURIComponent(it.kata_kunci)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={S.searchIn(it.nama, s.name)}
+              >
+                {s.name}
+              </a>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 type Props = {
   region: RegionRef | null;
@@ -63,7 +146,9 @@ export default function AiChat({ region, regionName, onClose }: Props) {
           } else if (event.type === "tool") {
             // Text after a tool call starts a new paragraph.
             breakBeforeText = true;
-            patchLast((m) => ({ ...m, tools: [...m.tools, event.label] }));
+            patchLast((m) => ({ ...m, tools: [...m.tools, S.tools[event.name] ?? event.label] }));
+          } else if (event.type === "products") {
+            patchLast((m) => ({ ...m, products: [...(m.products ?? []), ...event.items] }));
           } else if (event.type === "error") {
             patchLast((m) => ({ ...m, error: event.message }));
           }
@@ -90,15 +175,15 @@ export default function AiChat({ region, regionName, onClose }: Props) {
   }
 
   return (
-    <section className="ai-chat" aria-label="Asisten PLTS">
+    <section className="ai-chat" aria-label={S.title}>
       <header className="ai-chat-header">
         <div>
-          <h2>Asisten PLTS</h2>
+          <h2>{S.title}</h2>
           <span className="muted small">
-            {regionName ? `Konteks: ${regionName}` : "Tanya soal panel surya di lokasimu"}
+            {regionName ? S.context(regionName) : S.tagline}
           </span>
         </div>
-        <button type="button" className="icon-button" onClick={onClose} aria-label="Tutup asisten">
+        <button type="button" className="icon-button" onClick={onClose} aria-label={S.close}>
           ×
         </button>
       </header>
@@ -106,10 +191,8 @@ export default function AiChat({ region, regionName, onClose }: Props) {
       <div className="ai-chat-messages" ref={listRef} aria-live="polite">
         {messages.length === 0 && (
           <div className="ai-suggestions">
-            <p className="muted">
-              Aku bisa mencari PSH wilayahmu dan menghitung kapasitas, biaya, serta balik modal PLTS atap.
-            </p>
-            {SUGGESTIONS.map((s) => (
+            <p className="muted">{S.intro}</p>
+            {S.suggestions.map((s) => (
               <button key={s} type="button" onClick={() => void send(s)}>
                 {s}
               </button>
@@ -129,11 +212,12 @@ export default function AiChat({ region, regionName, onClose }: Props) {
               m.content ? (
                 <MarkdownText text={m.content} />
               ) : (
-                !m.error && busy && i === messages.length - 1 && <span className="muted">Sedang berpikir…</span>
+                !m.error && busy && i === messages.length - 1 && <span className="muted">{S.thinking}</span>
               )
             ) : (
               <p>{m.content}</p>
             )}
+            {m.products && <ProductCards items={m.products} />}
             {m.error && <p className="ai-error">{m.error}</p>}
           </div>
         ))}
@@ -144,17 +228,17 @@ export default function AiChat({ region, regionName, onClose }: Props) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Tulis pertanyaan…"
+          placeholder={S.placeholder}
           rows={2}
           maxLength={LIMITS.maxUserChars}
-          aria-label="Pertanyaan untuk asisten"
+          aria-label={S.inputLabel}
         />
         <button type="submit" disabled={busy || !input.trim()}>
-          Kirim
+          {S.send}
         </button>
       </form>
       <p className="muted small ai-disclaimer">
-        Jawaban AI bisa keliru. Angka PSH dan hitungan PLTS diambil dari data dan kalkulator aplikasi ini.
+        {S.disclaimer}
       </p>
     </section>
   );
