@@ -3,7 +3,7 @@
 // new fields at the end and never reorder, or old rows change meaning.
 //
 //   index1   route
-//   blob1    route            chat | explain | bill | health | other
+//   blob1    route            chat | explain | outlook | bill | health | other
 //   blob2    outcome          ok | client_error | rate_limited | config_error |
 //                             upstream_error | refusal | error
 //   blob3    model
@@ -30,7 +30,7 @@ import { type UsageTotals, emptyUsage } from "./claude";
 import type { Env } from "./env";
 import type { ToolName } from "./tools";
 
-export type Route = "chat" | "explain" | "bill" | "health" | "other";
+export type Route = "chat" | "explain" | "outlook" | "bill" | "health" | "other";
 export type Outcome =
   | "ok"
   | "client_error"

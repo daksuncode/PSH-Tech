@@ -1,26 +1,30 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import type { DataSource, RegionRef } from "../../shared/protocol";
 import { streamAi } from "../lib/ai";
 
 // The markdown renderer is only needed once an explanation arrives.
 const MarkdownText = lazy(() => import("./MarkdownText"));
 
-type Props = { region: RegionRef; source: DataSource; period: number };
+type Props = {
+  path: "explain" | "outlook";
+  body: unknown;
+  /** A new key (other region, source, month…) makes the current answer stale. */
+  resetKey: string;
+  label: string;
+};
 
-/** "Jelaskan dengan AI": a streamed plain-language reading of the open region. */
-export default function ExplainCard({ region, source, period }: Props) {
+/** A button that streams a plain-language AI reading of the open region. */
+export default function ExplainCard({ path, body, resetKey, label }: Props) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  // A different region, source or month makes the explanation stale.
   useEffect(() => {
     abortRef.current?.abort();
     setText("");
     setError(null);
     setBusy(false);
-  }, [region.level, region.id, source, period]);
+  }, [resetKey]);
   useEffect(() => () => abortRef.current?.abort(), []);
 
   async function explain() {
@@ -32,8 +36,8 @@ export default function ExplainCard({ region, source, period }: Props) {
     setBusy(true);
     try {
       await streamAi(
-        "explain",
-        { region, source, period },
+        path,
+        body,
         (event) => {
           if (event.type === "text") setText((t) => t + event.text);
           else if (event.type === "error") setError(event.message);
@@ -51,7 +55,7 @@ export default function ExplainCard({ region, source, period }: Props) {
     <section className="explain">
       {!text && !busy && (
         <button type="button" className="secondary" onClick={() => void explain()}>
-          Jelaskan dengan AI
+          {label}
         </button>
       )}
       {busy && !text && <p className="muted small">Menyusun penjelasan…</p>}

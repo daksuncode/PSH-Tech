@@ -106,7 +106,7 @@
           "round": "0s",
           "intervalFactor": 1,
           "skip_comments": true,
-          "query": "SELECT SUM(_sample_interval) AS requests FROM psh_api_metrics WHERE $timeFilter AND blob1 IN ('chat', 'explain', 'bill')"
+          "query": "SELECT SUM(_sample_interval) AS requests FROM psh_api_metrics WHERE $timeFilter AND blob1 IN ('chat', 'explain', 'outlook', 'bill')"
         }
       ],
       "fieldConfig": {
@@ -127,7 +127,7 @@
         "graphMode": "none",
         "textMode": "value"
       },
-      "description": "chat + explain + bill"
+      "description": "chat + explain + outlook + bill"
     },
     {
       "id": 4,
@@ -156,7 +156,7 @@
           "round": "0s",
           "intervalFactor": 1,
           "skip_comments": true,
-          "query": "SELECT 100 * sumIf(_sample_interval, blob2 != 'ok') / SUM(_sample_interval) AS error_pct FROM psh_api_metrics WHERE $timeFilter AND blob1 IN ('chat', 'explain', 'bill')"
+          "query": "SELECT 100 * sumIf(_sample_interval, blob2 != 'ok') / SUM(_sample_interval) AS error_pct FROM psh_api_metrics WHERE $timeFilter AND blob1 IN ('chat', 'explain', 'outlook', 'bill')"
         }
       ],
       "fieldConfig": {
@@ -630,7 +630,7 @@
           "sort": "desc"
         }
       },
-      "description": "How fast the answer starts appearing on screen (chat and explain)."
+      "description": "How fast the answer starts appearing on screen (chat, explain and outlook)."
     },
     {
       "id": 15,
@@ -768,7 +768,7 @@
           "round": "0s",
           "intervalFactor": 1,
           "skip_comments": true,
-          "query": "SELECT $timeSeries AS t, blob1 AS route, SUM(_sample_interval * double8) AS cost FROM psh_api_metrics WHERE $timeFilter AND blob1 IN ('chat', 'explain', 'bill') GROUP BY t, route ORDER BY t"
+          "query": "SELECT $timeSeries AS t, blob1 AS route, SUM(_sample_interval * double8) AS cost FROM psh_api_metrics WHERE $timeFilter AND blob1 IN ('chat', 'explain', 'outlook', 'bill') GROUP BY t, route ORDER BY t"
         }
       ],
       "fieldConfig": {

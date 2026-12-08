@@ -1,7 +1,7 @@
 // Deterministic rooftop-PV sizing. The AI calls this as a tool instead of
 // doing arithmetic itself, so every number it quotes is reproducible.
 
-import { PLN_TARIFF_R1 } from "../../shared/tariff";
+import { PLN_TARIFF_R1 } from "./tariff";
 
 export const DAYS_PER_MONTH = 365 / 12;
 
@@ -25,6 +25,11 @@ export type PltsInput = {
   biayaRpPerKwp?: number;
   performanceRatio?: number;
   dayaPanelWp?: number;
+  /**
+   * Share of monthly use while the sun is up (0–1). Without a battery or export
+   * credit only this part can be offset, so sizing and savings use it. Default 1.
+   */
+  porsiSiang?: number;
 };
 
 export type PltsResult = {
@@ -52,11 +57,12 @@ export function hitungPlts(input: PltsInput): PltsResult {
   const biayaPerKwp = input.biayaRpPerKwp ?? DEFAULTS.biayaRpPerKwp;
   const pr = input.performanceRatio ?? DEFAULTS.performanceRatio;
   const wp = input.dayaPanelWp ?? DEFAULTS.dayaPanelWp;
+  const porsi = input.porsiSiang ?? 1;
 
   const kebutuhan =
     input.kebutuhanKwhBulan ?? (input.tagihanRpBulan !== undefined ? input.tagihanRpBulan / tarif : null);
   const kwpPerKwhBulan = 1 / (input.psh * pr * DAYS_PER_MONTH);
-  const kwpTarget = input.kapasitasKwp ?? (kebutuhan !== null ? kebutuhan * kwpPerKwhBulan : null);
+  const kwpTarget = input.kapasitasKwp ?? (kebutuhan !== null ? kebutuhan * porsi * kwpPerKwhBulan : null);
   if (kwpTarget === null) {
     throw new PltsInputError("Isi salah satu: kapasitas_kwp, kebutuhan_kwh_bulan, atau tagihan_rp_bulan.");
   }
@@ -68,7 +74,7 @@ export function hitungPlts(input: PltsInput): PltsResult {
   const cost = kwp * biayaPerKwp;
   // Exported surplus no longer reduces the PLN bill (Permen ESDM 2/2024), so
   // only energy used on site counts as savings.
-  const usedMonthly = kebutuhan !== null ? Math.min(monthly, kebutuhan) : monthly;
+  const usedMonthly = kebutuhan !== null ? Math.min(monthly, kebutuhan * porsi) : monthly;
   const savingsYear = usedMonthly * 12 * tarif;
 
   return {
@@ -79,7 +85,7 @@ export function hitungPlts(input: PltsInput): PltsResult {
     produksi_kwh_hari: r(daily, 1),
     produksi_kwh_bulan: r(monthly, 0),
     produksi_kwh_tahun: r(daily * 365, 0),
-    porsi_kebutuhan_tertutup_persen: kebutuhan ? r(Math.min(100, (monthly / kebutuhan) * 100), 0) : null,
+    porsi_kebutuhan_tertutup_persen: kebutuhan ? r(Math.min(100, (usedMonthly / kebutuhan) * 100), 0) : null,
     luas_atap_m2: r(panels * DEFAULTS.luasPerPanelM2, 1),
     biaya_investasi_rp: Math.round(cost / 100_000) * 100_000,
     penghematan_rp_tahun: Math.round(savingsYear / 10_000) * 10_000,
@@ -90,6 +96,7 @@ export function hitungPlts(input: PltsInput): PltsResult {
       `tarif PLN Rp${tarif.toLocaleString("id-ID")}/kWh`,
       `biaya pemasangan Rp${biayaPerKwp.toLocaleString("id-ID")}/kWp`,
       "penghematan hanya dari listrik yang dipakai sendiri; kelebihan yang diekspor ke PLN tidak mengurangi tagihan (Permen ESDM 2/2024)",
+      ...(porsi < 1 ? [`${Math.round(porsi * 100)}% pemakaian terjadi siang hari; sisanya tetap dari PLN`] : []),
     ],
   };
 }

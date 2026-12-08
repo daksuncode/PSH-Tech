@@ -8,15 +8,32 @@ System output follows from it: `PSH × kWp × performance ratio`.
 
 ## Features
 
-- PSH map by regency/city (kabupaten/kota) or district (kecamatan), land only, as an annual
-  average or per month.
-- Two data sources, NASA POWER and Global Solar Atlas, plus a difference mode (GSA − NASA).
-- Region panel with both sources' values and a 12-month chart.
-- Solar calculator: monthly output from a given kWp, or the kWp needed for a monthly kWh usage.
+- PSH map by regency/city (land only), as an annual average or per month. Click a regency/city
+  to list its districts in the side panel; picking a district zooms the map to it.
+- Floating card at the bottom left: data source (NASA POWER, Global Solar Atlas, or the
+  difference GSA − NASA), period, colour scale and a switch to turn map colours off.
+- PV system type below the location: residential (PLN tariff R-1), commercial (B-2) or
+  ground-mounted large scale (I-3). It sets the calculator defaults (tariff, cost per kWp,
+  example bill, daytime-use share, roof/land area per panel, panel cooling).
+- Region panel tabs:
+  - **Ringkasan**: both sources' values and a 12-month chart;
+  - **Tren**: the last 7 days of PSH from the Himawari-9 satellite, the last 12 months
+    (NASA POWER daily) and the next 12 months (ECMWF SEAS5 seasonal forecast), with an
+    optional AI analysis;
+  - **Penjelasan**: an AI explanation of the region's numbers;
+  - **Kalkulator**: monthly PLN bill and 25-year spend with and without solar, install cost and
+    payback, using `hitungPlts` in `shared/solar.ts` (the same calculator the AI uses). Only
+    daytime use can be replaced, since exports no longer reduce the bill (Permen ESDM 2/2024).
+    Also a 3-day output forecast from tilted-panel irradiance, air temperature and wind, with
+    hourly panel temperature correction (Faiman model, −0.4%/°C).
+- Draw a roof or plot of land on the map (click its corners, with edge lengths in metres); the
+  panel shows its area, how many panels fit and the kWp, which can be used in the calculator.
+- Technical report for engineers: printing (Save as PDF) opens every section and adds
+  "Detail teknis" blocks with sources, resolution, formulas, constants and assumptions.
 - AI features, shown only when the backend has an API key:
   - a consultation assistant that looks up region data and computes kWp, cost and payback with
     the calculator in code, not model guesses;
-  - an explanation of one region's numbers;
+  - an explanation of one region's numbers, and an analysis of its 12-month trend;
   - reading kWh usage from a photo of a PLN electricity bill to fill in the calculator.
 
 ## Data sources
@@ -26,6 +43,7 @@ System output follows from it: `PSH × kWp × performance ratio`.
 | Irradiation | [NASA POWER](https://power.larc.nasa.gov) `ALLSKY_SFC_SW_DWN`, long-term average | 1° (~110 km) | public |
 | Irradiation | [Global Solar Atlas 2.0](https://globalsolaratlas.info) (World Bank/ESMAP, © Solargis): GHI and PVOUT | ~280 m (GHI), ~1 km (PVOUT) | CC BY 4.0 |
 | Boundaries | BPS via [OCHA HDX COD-AB](https://data.humdata.org/dataset/cod-ab-idn), [geoBoundaries](https://www.geoboundaries.org) gbHumanitarian copy: 34 provinces, 522 regencies/cities, 7,069 districts | | CC BY 3.0 IGO |
+| Recent and forecast | [Open-Meteo](https://open-meteo.com): Satellite Radiation (Himawari-9, JMA/JAXA), Forecast, Seasonal (ECMWF SEAS5), fetched from the browser | ~5 km (satellite) | CC BY 4.0; free API is non-commercial only |
 | Basemap | [OpenFreeMap](https://openfreemap.org) (© OpenStreetMap) | | ODbL |
 
 Notes:
@@ -39,8 +57,8 @@ Notes:
 
 ## Stack
 
-React + Vite (TypeScript) and MapLibre GL JS on the frontend. One Cloudflare Worker serves the
-static build and the `/api/*` routes (Hono; Claude, GPT, Gemini or DeepSeek). Per-request metrics go to Workers
+React + Vite (TypeScript) and MapLibre GL JS on the frontend, hosted on Cloudflare Pages. A Cloudflare Worker serves
+the `/api/*` routes (Hono; Claude, GPT, Gemini or DeepSeek). Per-request metrics go to Workers
 Analytics Engine and are monitored in Grafana (`monitoring/`).
 
 ## Running locally
@@ -70,6 +88,7 @@ npm run dev                      # in another terminal; /api is proxied to :8787
 |---|---|
 | `POST /api/chat` | Consultation assistant (SSE). Tools: `cari_wilayah` for PSH data, `hitung_plts` for the calculator. |
 | `POST /api/explain` | Explanation of one region (SSE). |
+| `POST /api/outlook` | Analysis of a region's 12-month trend (SSE). |
 | `POST /api/bill` | PLN bill or token receipt photo → JSON. Photos are not stored. |
 | `GET /api/health` | Worker status and whether the API key is set. |
 
@@ -106,15 +125,14 @@ output so the Cloudflare build doesn't need to download anything.
 
 ## Deploying to Cloudflare
 
-From GitHub: in the Cloudflare dashboard, Workers & Pages → Create → Import a repository, then
-set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Every
-push to the production branch deploys to `psh-tech.<account>.workers.dev`.
-
-From your machine:
+Production is <https://psht.kohi-labs.com>: the frontend on **Cloudflare Pages** (project
+`psh-tech`, custom domain `psht.kohi-labs.com`) and the API on the **Worker** `psh-tech`, routed
+at `psht.kohi-labs.com/api/*`. Same hostname, so the frontend calls `/api` with no CORS. The
+Worker keeps the `dist` assets binding because it reads the region index from it.
 
 ```bash
 npx wrangler login
-npm run deploy
+npm run deploy     # build, deploy the Worker, then upload dist to Pages
 ```
 
 After the first deploy, set the API key once:
@@ -128,10 +146,11 @@ Grafana runs separately with docker compose, see [`monitoring/README.md`](monito
 ## Layout
 
 ```
-src/components/       UI: PshExplorer (main state), PshMap, MonthlyChart, Calculator, AiChat, ExplainCard
-src/lib/              region data types and loader, AI API client
-shared/               types and formulas used by both frontend and Worker
-worker/src/           Worker: routes (chat, explain, bill), tools, prompts, metrics
+src/components/       UI: PshExplorer (main state), PshMap, SystemPicker, MonthlyChart, SunTrend,
+                      Calculator, ProductionForecast, AiChat, ExplainCard
+src/lib/              region data, Open-Meteo/NASA fetchers, system presets, AI API client
+shared/               types, PV calculator and PLN tariffs used by both frontend and Worker
+worker/src/           Worker: routes (chat, explain, outlook, bill), tools, prompts, metrics
 worker/test/          unit tests (vitest)
 scripts/              NASA POWER and GSA downloaders, region data builder
 data/psh-grid.json    NASA POWER grid, build input

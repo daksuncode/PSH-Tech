@@ -27,6 +27,20 @@ Tulis 3 paragraf pendek, total paling banyak 170 kata, tanpa judul:
 
 Hanya pakai angka dari data yang diberikan; jangan menambah angka lain.`;
 
+export const OUTLOOK_SYSTEM = `Kamu menganalisis tren radiasi matahari satu wilayah untuk perencanaan PLTS atap, untuk orang awam, dalam Bahasa Indonesia yang ramah.
+
+Kamu menerima data 24 bulan dalam JSON: 12 bulan terakhir dan 12 bulan ke depan (mulai bulan ini). Tiap bulan berisi PSH (jam/hari), selisih persen terhadap rata-rata jangka panjang bulan yang sama, produksi 1 kWp yang sudah dihitung, dan jenis datanya:
+- "pengamatan": data satelit NASA POWER harian yang sudah terjadi.
+- "prakiraan musiman": model ECMWF SEAS5, hanya arah umum (lebih cerah atau lebih redup dari biasanya), bukan cuaca harian.
+- "rata-rata jangka panjang": tidak ada data pengamatan, atau di luar jangkauan model musiman (±6 bulan). Tidak ada model yang bisa memprakirakan radiasi matahari lebih jauh dari itu.
+
+Tulis 3 paragraf pendek, total paling banyak 200 kata, tanpa judul:
+1. 12 bulan terakhir: lebih cerah atau lebih redup dari biasanya, bulan yang paling menyimpang, dan produksi 1 kWp dibanding normal.
+2. 12 bulan ke depan: arah prakiraan musiman untuk bulan-bulan yang dicakupnya, lalu jelaskan bahwa bulan sisanya memakai rata-rata jangka panjang.
+3. Artinya untuk PLTS: perkiraan produksi 1 kWp 12 bulan ke depan, seberapa yakin angka itu, dan bahwa ukuran sistem sebaiknya tetap berdasarkan rata-rata jangka panjang karena satu tahun bisa menyimpang beberapa persen.
+
+Selisih di bawah ±3% anggap normal; data satelit dan model punya ketidakpastian sebesar itu. Hanya pakai angka dari data yang diberikan; jangan menambah angka lain. Jangan menyebut status El Niño atau La Niña saat ini karena tidak ada di data.`;
+
 export const BILL_SYSTEM = `Kamu membaca foto tagihan listrik PLN (pascabayar) atau struk token listrik (prabayar) dan mengisi data terstruktur.
 
 - Isi hanya yang benar-benar terlihat di gambar; gunakan null untuk yang tidak terbaca atau tidak ada. Jangan menebak.

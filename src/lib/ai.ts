@@ -17,7 +17,7 @@ async function errorMessage(res: Response): Promise<string> {
  * an abort through `signal`).
  */
 export async function streamAi(
-  path: "chat" | "explain",
+  path: "chat" | "explain" | "outlook",
   body: unknown,
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,

@@ -12,8 +12,8 @@ import { apiKeyFor } from "./openai";
 import { getRegion } from "./regions";
 import { UnreadableBillError, readBill } from "./routes/bill";
 import { runChat } from "./routes/chat";
-import { runExplain } from "./routes/explain";
-import { BillRequestSchema, ChatRequestSchema, ExplainRequestSchema, firstIssue } from "./schemas";
+import { runExplain, runOutlook } from "./routes/explain";
+import { BillRequestSchema, ChatRequestSchema, ExplainRequestSchema, OutlookRequestSchema, firstIssue } from "./schemas";
 
 type Ctx = Context<{ Bindings: Env }>;
 
@@ -82,6 +82,15 @@ app.post("/api/explain", rateLimit("explain"), async (c) => {
   const region = await getRegion(c.env, parsed.data.region);
   if (!region) return badRequest(c, m, "Wilayah tidak ditemukan.");
   return sse(c, m, (send) => runExplain(c.env, region, parsed.data, m, send));
+});
+
+app.post("/api/outlook", rateLimit("outlook"), async (c) => {
+  const m = RequestMetrics.fromRequest("outlook", c.req.raw);
+  const parsed = OutlookRequestSchema.safeParse(await readJson(c));
+  if (!parsed.success) return badRequest(c, m, firstIssue(parsed.error));
+  const region = await getRegion(c.env, parsed.data.region);
+  if (!region) return badRequest(c, m, "Wilayah tidak ditemukan.");
+  return sse(c, m, (send) => runOutlook(c.env, region, parsed.data, m, send));
 });
 
 app.post("/api/bill", rateLimit("bill"), async (c) => {
