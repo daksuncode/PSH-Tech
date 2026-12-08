@@ -13,7 +13,14 @@ import { regionLabel } from "../regions";
 import { TOOLS, TOOL_LABELS, isToolName, runTool } from "../tools";
 
 /** LLM requests per user message (tool round trips included). */
-const MAX_LLM_CALLS = 6;
+const MAX_LLM_CALLS = 4;
+// ponytail: fixed token budget per request; raise MAX_TURNS / ANSWER_TOKENS if answers lose context or get cut off.
+/** Only the latest turns are sent: every LLM call in the tool loop re-reads the whole history. */
+const MAX_TURNS = 8;
+/** Earlier answers are context only; their tables and long text are cut to this. */
+const MAX_PAST_ANSWER_CHARS = 1500;
+/** Output cap per call for GPT/Gemini/DeepSeek/OpenRouter (no thinking tokens there). */
+const ANSWER_TOKENS = 1500;
 
 type Send = (event: StreamEvent) => Promise<void>;
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam;
@@ -36,8 +43,11 @@ export async function runChat(env: Env, req: ChatRequest, m: RequestMetrics, sen
 
   // The APIs need the first message to come from the user; drop a leading
   // assistant greeting the UI may keep in its history.
-  const firstUser = req.messages.findIndex((t) => t.role === "user");
-  const turns = req.messages.slice(firstUser);
+  const recent = req.messages.slice(-MAX_TURNS);
+  const firstUser = recent.findIndex((t) => t.role === "user");
+  const turns = recent
+    .slice(firstUser)
+    .map((t, i, all) => (t.role === "assistant" && i < all.length - 1 ? { ...t, content: t.content.slice(0, MAX_PAST_ANSWER_CHARS) } : t));
 
   let context: string | null = null;
   if (req.region) {
@@ -133,11 +143,13 @@ async function claudeChat(env: Env, model: string, turns: Turn[], context: strin
   }
 }
 
-/** Same loop for GPT, Gemini and DeepSeek over /chat/completions. */
+/** Same loop for GPT, Gemini, DeepSeek and OpenRouter over /chat/completions. */
 async function openaiChat(env: Env, model: string, turns: Turn[], context: string | null, m: RequestMetrics, send: Send, lang: Lang) {
   const system = inLang(CHAT_SYSTEM, lang);
   const messages: ChatMessage[] = [
-    { role: "system", content: context ? `${system}\n\n${context}` : system },
+    // Region context in its own message so the system prompt stays a cacheable prefix.
+    { role: "system", content: system },
+    ...(context ? [{ role: "system" as const, content: context }] : []),
     ...turns.map((t) => ({ role: t.role, content: t.content })),
   ];
   const onText = async (text: string) => {
@@ -146,7 +158,7 @@ async function openaiChat(env: Env, model: string, turns: Turn[], context: strin
   };
 
   for (let call = 0; call < MAX_LLM_CALLS; call++) {
-    const r = await complete(env, model, { messages, tools: OPENAI_TOOLS, max_tokens: 16000 }, m.usage, onText);
+    const r = await complete(env, model, { messages, tools: OPENAI_TOOLS, max_tokens: ANSWER_TOKENS }, m.usage, onText);
     m.llmCalls++;
     m.stopReason = r.finishReason;
 

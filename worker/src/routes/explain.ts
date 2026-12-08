@@ -93,7 +93,7 @@ async function streamAnswer(env: Env, system: string, payload: unknown, refusal:
     const r = await complete(
       env,
       model,
-      { messages: [{ role: "system", content: system }, { role: "user", content }], max_tokens: 8000 },
+      { messages: [{ role: "system", content: system }, { role: "user", content }], max_tokens: 1000 }, // ~200-word answer
       m.usage,
       onText,
     );
