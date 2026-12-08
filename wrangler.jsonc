@@ -16,8 +16,8 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    // claude-*, gpt-*/o*, gemini-* or deepseek-*; set the matching *_API_KEY secret.
-    "AI_MODEL": "gemini-3.5-flash"
+    // claude-*, gpt-*/o*, gemini-*, deepseek-* or vendor/model (OpenRouter); set the matching *_API_KEY secret.
+    "AI_MODEL": "deepseek/deepseek-v4.1-flash"
   },
   // One data point per API request; queried by monitoring/ (Grafana).
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "psh_api_metrics" }],

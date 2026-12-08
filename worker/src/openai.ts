@@ -1,19 +1,21 @@
-// GPT, Gemini and DeepSeek models through their OpenAI-compatible
-// /chat/completions endpoints. The provider is picked from the model name;
-// anything else goes to Claude (claude.ts).
+// GPT, Gemini, DeepSeek and OpenRouter models through their OpenAI-compatible
+// /chat/completions endpoints. The provider is picked from the model name
+// (OpenRouter ids are "vendor/model"); anything else goes to Claude (claude.ts).
 
 import { ConfigError, type UsageTotals, addTokens } from "./claude";
 import type { Env } from "./env";
 
-export type Provider = "anthropic" | "openai" | "gemini" | "deepseek";
+export type Provider = "anthropic" | "openai" | "gemini" | "deepseek" | "openrouter";
 
 const PROVIDERS = {
   openai: { url: "https://api.openai.com/v1", key: "OPENAI_API_KEY" },
   gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY" },
   deepseek: { url: "https://api.deepseek.com", key: "DEEPSEEK_API_KEY" },
+  openrouter: { url: "https://openrouter.ai/api/v1", key: "OPENROUTER_API_KEY" },
 } as const;
 
 export function providerFor(model: string): Provider {
+  if (model.includes("/")) return "openrouter";
   if (/^(gpt-|chatgpt-|o\d)/.test(model)) return "openai";
   if (model.startsWith("gemini-")) return "gemini";
   if (model.startsWith("deepseek-")) return "deepseek";
@@ -84,6 +86,8 @@ export async function complete(
       stream: true,
       // Gemini sends usage on the last chunk without being asked.
       ...(provider === "gemini" ? {} : { stream_options: { include_usage: true } }),
+      // No thinking tokens: the answers are short and the numbers come from tools.
+      ...(provider === "openrouter" ? { reasoning: { enabled: false } } : {}),
     }),
   });
   if (!res.ok || !res.body) {
@@ -116,6 +120,8 @@ export async function readStream(
         { input_tokens: (u.prompt_tokens ?? 0) - cached, output_tokens: u.completion_tokens ?? 0, cache_read_input_tokens: cached },
         model,
       );
+      // OpenRouter reports the actual charge in USD; list prices are only kept for Claude.
+      if (typeof u.cost === "number") usage.costUsd += u.cost;
     }
     const choice = chunk.choices?.[0];
     if (!choice) return;

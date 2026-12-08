@@ -22,6 +22,7 @@ describe("providerFor", () => {
     expect(providerFor("o4-mini")).toBe("openai");
     expect(providerFor("gemini-2.5-flash")).toBe("gemini");
     expect(providerFor("deepseek-chat")).toBe("deepseek");
+    expect(providerFor("deepseek/deepseek-v4.1-flash")).toBe("openrouter");
   });
 
   it("reads the matching key", () => {
